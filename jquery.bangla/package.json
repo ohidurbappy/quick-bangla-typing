@@ -4,9 +4,8 @@
   "description": "A versatile bangla input tool for the web",
   "main": "./dist/jquery.bangla.js",
   "scripts": {
-    "lint": "eslint ./src/index.js",
     "build": "webpack --progress --mode production",
-    "dev": "webpack --watch --progress --hide-modules --watch-poll --mode development",
+    "dev": "webpack --watch --progress --mode development",
     "prepublishOnly": "npm run build",
     "test": "echo \"Error: no test specified\" && exit 1",
     "gh-pages": "sh gh-pages.sh"
@@ -37,13 +36,7 @@
   },
   "homepage": "https://github.com/dipu-bd/bangla-input#readme",
   "devDependencies": {
-    "eslint": "^5.2.0",
-    "eslint-config-standard": "^11.0.0",
-    "eslint-plugin-import": "^2.13.0",
-    "eslint-plugin-node": "^7.0.1",
-    "eslint-plugin-promise": "^3.8.0",
-    "eslint-plugin-standard": "^3.1.0",
-    "webpack": "^4.16.3",
-    "webpack-cli": "^3.1.0"
+    "webpack": "^5.114.2",
+    "webpack-cli": "^6.0.1"
   }
 }

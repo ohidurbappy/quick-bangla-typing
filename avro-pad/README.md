@@ -21,6 +21,8 @@ Yes, we know [Google Input Tools](http://www.google.com/inputtools/try/) is ther
 
 ## Development
 
+> **Note (quick-bangla-typing):** this vendored copy no longer includes the gulp 3 build toolchain (`package.json`, `yarn.lock`, `gulpfile.js`). gulp 3 doesn't run on Node 12 or later, and its dependencies had unfixable security advisories. The files are in git history; see the upstream [omicronlab/avro-pad](https://github.com/omicronlab/avro-pad) repository for the original build setup.
+
 Install [Node.js](http://nodejs.org/) if you haven't already.
 
 **Install dependencies:**
