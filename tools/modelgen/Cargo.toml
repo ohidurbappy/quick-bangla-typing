@@ -1,0 +1,8 @@
+[package]
+name = "modelgen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bangla-core = { path = "../../crates/bangla-core" }

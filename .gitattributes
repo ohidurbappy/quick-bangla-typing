@@ -1,0 +1,5 @@
+# Published files are hashed (see tools/xtask), so they must not change on checkout.
+* text=auto eol=lf
+*.model binary
+*.wasm binary
+*.png binary

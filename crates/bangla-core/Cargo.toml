@@ -1,0 +1,9 @@
+[package]
+name = "bangla-core"
+description = "Phonetic Bangla input engine: transliteration, context-aware suggestions, learning"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]

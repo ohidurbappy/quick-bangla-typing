@@ -1,0 +1,12 @@
+[package]
+name = "bangla-wasm"
+description = "Plain C-style WebAssembly interface to bangla-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+bangla-core = { path = "../bangla-core" }

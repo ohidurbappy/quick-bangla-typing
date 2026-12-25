@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Bangla Keyboard</title>
+<meta name="description" content="Type Bangla with English letters. Works offline, keeps everything on your device.">
+<meta name="author" content="Ohidur Rahman Bappy">
+<meta name="theme-color" content="#fbfaf7">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/icons/icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icons/icon-180.png">
+<link rel="stylesheet" href="web/app.css">
+<script src="web/theme.js"></script>
+<script type="module" src="web/app.js"></script>
+</head>
+<body>
+
+<svg hidden aria-hidden="true">
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></symbol>
+  <symbol id="i-new" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5.5 15H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5h8.5A1.5 1.5 0 0 1 15 5v.5"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 19.5h15"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 8h9.5M18.5 8H20M4 16h1.5M10.5 16H20"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.6a2.4 2.4 0 0 1 4.7.700c0 1.6-2.4 2-2.4 3.4M12 16.4v.1"/></symbol>
+  <symbol id="i-delete" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10.2 11v5M13.8 11v5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-longer" viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5"/></symbol>
+</svg>
+
+<div class="app" id="app">
+  <aside class="panel" id="panel" tabindex="-1" aria-labelledby="panel-title">
+    <header class="panel-head">
+      <h2 id="panel-title" data-t="drafts">Drafts</h2>
+      <button class="icon-button" id="panel-close" data-label="closeDrafts"><svg><use href="#i-close"/></svg></button>
+    </header>
+    <input class="search" id="search" type="search" autocomplete="off" data-label="searchDrafts" data-placeholder="searchDrafts" hidden>
+    <ul class="drafts" id="drafts"></ul>
+    <p class="panel-empty" id="drafts-empty" hidden></p>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <header class="bar" id="bar">
+    <button class="icon-button" id="panel-open" aria-controls="panel" data-label="drafts"><svg><use href="#i-panel"/></svg></button>
+    <button class="icon-button" id="new" data-label="newDraft"><svg><use href="#i-new"/></svg></button>
+    <h1 class="brand"><span class="brand-mark" lang="bn" aria-hidden="true">অ</span><span data-t="name">Bangla Keyboard</span></h1>
+    <div class="tools">
+      <button class="text-button install" data-t="install" hidden>Install</button>
+      <button class="icon-button" id="share" data-label="share" hidden><svg><use href="#i-share"/></svg></button>
+      <button class="icon-button" id="download" data-label="download"><svg><use href="#i-download"/></svg></button>
+      <button class="icon-button" id="settings-open" data-label="settings"><svg><use href="#i-settings"/></svg></button>
+      <button class="icon-button" id="help-open" data-label="help"><svg><use href="#i-help"/></svg></button>
+      <button class="text-button primary" id="copy" data-label="copyAll"><svg><use href="#i-copy"/></svg><span data-t="copy">Copy</span></button>
+    </div>
+  </header>
+
+  <main class="editor" id="editor">
+    <textarea class="sheet" id="area" lang="bn" dir="ltr" data-label="text" data-placeholder="placeholder"
+      aria-autocomplete="list" aria-controls="candidates"
+      autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+      data-gramm="false" data-ms-editor="false" enterkeyhint="enter"></textarea>
+    <div class="sheet mirror" id="mirror" lang="bn" aria-hidden="true"></div>
+  </main>
+
+  <footer class="foot" id="foot">
+    <button class="mode" id="mode" role="switch" aria-checked="true" data-label="mode">
+      <span lang="bn">অ<span class="mode-rest"> বাংলা</span></span><span lang="en">A<span class="mode-rest"> English</span></span>
+    </button>
+    <div class="picker" id="picker" hidden>
+      <div class="candidates" id="candidates" role="listbox"></div>
+      <button class="keep" id="keep" tabindex="-1"><kbd>Esc</kbd><span id="keep-text" lang="en"></span></button>
+    </div>
+    <p class="status" id="status" role="status"></p>
+    <button class="text-button" id="retry" data-t="retry" hidden>Try again</button>
+    <p class="count" id="count"></p>
+  </footer>
+</div>
+
+<div class="toasts" id="toasts" role="status"></div>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <header class="dialog-head">
+    <h2 id="settings-title" data-t="settings">Settings</h2>
+    <button class="icon-button" data-close data-label="close"><svg><use href="#i-close"/></svg></button>
+  </header>
+  <div class="dialog-body">
+    <div class="row" role="radiogroup" aria-labelledby="theme-label">
+      <span id="theme-label" data-t="theme">Theme</span>
+      <span class="segments">
+        <label><input type="radio" name="theme" value="system"><span data-t="system">System</span></label>
+        <label><input type="radio" name="theme" value="light"><span data-t="light">Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span data-t="dark">Dark</span></label>
+      </span>
+    </div>
+    <div class="row" role="radiogroup" aria-labelledby="lang-label">
+      <span id="lang-label" data-t="language">Interface language</span>
+      <span class="segments">
+        <label><input type="radio" name="lang" value="en"><span lang="en">English</span></label>
+        <label><input type="radio" name="lang" value="bn"><span lang="bn">বাংলা</span></label>
+      </span>
+    </div>
+    <label class="row">
+      <span data-t="textSize">Text size</span>
+      <span class="size"><span aria-hidden="true">A</span><input type="range" name="size" min="16" max="40" step="2"><span aria-hidden="true">A</span></span>
+    </label>
+    <label class="row">
+      <span data-t="predictions">Suggest the next word</span>
+      <input class="switch" type="checkbox" role="switch" name="predictions">
+    </label>
+    <hr>
+    <label class="row">
+      <span><span data-t="learning">Learn from what I write</span><small data-t="learningNote">Words you pick move up the list. Nothing leaves this device.</small></span>
+      <input class="switch" type="checkbox" role="switch" name="learning">
+    </label>
+    <div class="row">
+      <span id="learned"></span>
+      <button class="text-button danger" id="clear" data-t="clear">Clear…</button>
+    </div>
+    <hr>
+    <div class="row">
+      <span><span data-t="backup">Backup</span><small data-t="backupNote">One file with all drafts and learned words.</small></span>
+      <span class="pair">
+        <button class="text-button" id="export" data-t="save">Save</button>
+        <button class="text-button" id="import" data-t="restore">Restore…</button>
+      </span>
+      <input type="file" id="import-file" accept=".json,application/json" hidden>
+    </div>
+    <div class="row install" hidden>
+      <span data-t="installNote">Use it like an app</span>
+      <button class="text-button" data-t="install">Install</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="help" class="wide" aria-labelledby="help-title">
+  <header class="dialog-head">
+    <h2 id="help-title" data-t="help">Help</h2>
+    <button class="icon-button" data-close data-label="close"><svg><use href="#i-close"/></svg></button>
+  </header>
+  <div class="dialog-body">
+    <p data-t="helpIntro"></p>
+    <dl class="keys" id="keys"></dl>
+    <h3 data-t="helpSpelling"></h3>
+    <p data-t="helpSpellingNote"></p>
+    <div class="letters" id="letters"></div>
+    <p class="about"><span data-t="helpPrivacy"></span> <a href="https://github.com/ohidurbappy/bangla-keyboard" target="_blank" rel="noopener" data-t="source">Source code</a></p>
+  </div>
+</dialog>
+
+<dialog id="confirm" class="small" aria-labelledby="confirm-text">
+  <p id="confirm-text"></p>
+  <div class="pair end">
+    <button class="text-button" data-close data-t="cancel">Cancel</button>
+    <button class="text-button danger" id="confirm-yes"></button>
+  </div>
+</dialog>
+
+</body>
+</html>
