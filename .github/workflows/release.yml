@@ -1,0 +1,75 @@
+# Pushing a tag such as v1.2.0 tests that commit, builds it and publishes a
+# release. Started by hand, it does the same without publishing.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that the tag is the version in Cargo.toml
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but Cargo.toml says $version"
+            exit 1
+          fi
+
+      - name: Check that the web app is stamped
+        run: |
+          sed -n "s/^  '\(.*\)': '\([0-9a-f]\{64\}\)',$/\2 *\1/p" sw.js > stamped
+          test -s stamped
+          sha256sum --check --quiet stamped || { echo "::error::Run cargo run -p xtask and commit the result"; exit 1; }
+
+      - run: cargo test --release --workspace --locked
+
+      - run: cargo build --release --locked -p bangla-windows
+
+      - name: Collect the files
+        run: |
+          mkdir release
+          cp target/release/BanglaKeyboard.exe release/
+          git archive --format=zip --output=release/bangla-keyboard-web.zip HEAD \
+            index.html manifest.json sw.js web model assets LICENSE
+          cd release && sha256sum BanglaKeyboard.exe bangla-keyboard-web.zip > SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name release --dir release
+          # v1.2.0-beta.1 and the like are pre-releases.
+          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --generate-notes \
+            --title "Bangla Keyboard $GITHUB_REF_NAME" $pre

@@ -30,7 +30,8 @@ Write Bangla the way you would text it: type `ami tomake bhalobashi`, get আম
 
 ## Windows
 
-`BanglaKeyboard.exe` brings the same engine to every program. It is one portable file that lives in the
+`BanglaKeyboard.exe`, from the [releases](https://github.com/ohidurbappy/bangla-keyboard/releases), brings the same
+engine to every program. It is one portable file that lives in the
 notification area: no installation, no administrator rights. Settings and learned words are in
 `%APPDATA%\BanglaKeyboard`. Windows does not let it type into programs that run as administrator.
 
@@ -49,6 +50,9 @@ python -m http.server                        # then open http://localhost:8000
 
 Run `xtask` after changing anything the web app loads, and commit the result: GitHub Pages serves this
 repository as it is, and the service worker refuses files that do not match their stamp.
+
+To release, set `version` in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, commit, and push a tag with
+the same version: `git tag v1.2.0 && git push origin v1.2.0`. GitHub Actions tests, builds and publishes it.
 
 | Path | |
 |---|---|
