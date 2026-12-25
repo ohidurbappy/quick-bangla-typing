@@ -7,6 +7,13 @@ name = "bangla-core"
 version = "1.0.0"
 
 [[package]]
+name = "bangla-ffi"
+version = "1.0.0"
+dependencies = [
+ "bangla-core",
+]
+
+[[package]]
 name = "bangla-wasm"
 version = "1.0.0"
 dependencies = [

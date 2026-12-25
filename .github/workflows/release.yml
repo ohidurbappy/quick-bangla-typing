@@ -47,7 +47,117 @@ jobs:
           cp target/release/BanglaKeyboard.exe release/
           git archive --format=zip --output=release/bangla-keyboard-web.zip HEAD \
             index.html manifest.json sw.js web model assets LICENSE
-          cd release && sha256sum BanglaKeyboard.exe bangla-keyboard-web.zip > SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apps
+          path: release/
+          if-no-files-found: error
+
+  library:
+    strategy:
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest, file: bangla.dll }
+          - { name: linux-x64, os: ubuntu-24.04, file: libbangla.so }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, file: libbangla.so }
+          - { name: macos, os: macos-latest, file: libbangla.dylib }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      OUT: library/${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        if: matrix.name != 'macos'
+        run: |
+          cargo build --release --locked -p bangla-ffi
+          mkdir -p "$OUT"
+          cp "target/release/${{ matrix.file }}" "$OUT/"
+          if [ "$RUNNER_OS" = Windows ]; then cp target/release/bangla.dll.lib "$OUT/bangla.lib"; fi
+
+      - name: Build for Intel and Apple processors
+        if: matrix.name == 'macos'
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          cargo build --release --locked -p bangla-ffi --target x86_64-apple-darwin --target aarch64-apple-darwin
+          mkdir -p "$OUT"
+          lipo -create -output "$OUT/libbangla.dylib" target/*-apple-darwin/release/libbangla.dylib
+          install_name_tool -id @rpath/libbangla.dylib "$OUT/libbangla.dylib"
+          codesign --force --sign - "$OUT/libbangla.dylib"
+
+      - name: Try it from Python
+        run: python3 examples/python/bangla.py "$OUT/${{ matrix.file }}" | diff --strip-trailing-cr examples/expected.txt -
+
+      - name: Try it from C
+        if: runner.os != 'Windows'
+        run: |
+          cc -Wall -Wextra -Werror examples/c/example.c -Icrates/bangla-ffi/include \
+            -L"$OUT" -lbangla -Wl,-rpath,"$PWD/$OUT" -o example
+          ./example | diff examples/expected.txt -
+
+      - name: Try it from C
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /utf-8 /W4 /WX examples\c\example.c /Icrates\bangla-ffi\include %OUT:/=\%\bangla.lib || exit /b 1
+          copy %OUT:/=\%\bangla.dll . || exit /b 1
+          example.exe > output.txt
+
+      - name: Compare
+        if: runner.os == 'Windows'
+        run: diff --strip-trailing-cr examples/expected.txt output.txt
+
+      - name: Try the other languages
+        if: matrix.name == 'linux-x64'
+        run: |
+          export LD_LIBRARY_PATH="$PWD/$OUT"
+          check() { echo "$*"; "$@" | diff examples/expected.txt -; }
+          check node examples/node/example.mjs
+          check cargo run --quiet --release --locked -p bangla-core --example convert
+          check dotnet run examples/csharp/Bangla.cs
+          check "$JAVA_HOME_25_X64/bin/java" --enable-native-access=ALL-UNNAMED examples/java/Bangla.java "$OUT/libbangla.so"
+          CGO_CFLAGS="-I$PWD/crates/bangla-ffi/include" CGO_LDFLAGS="-L$PWD/$OUT" check go run examples/go/example.go
+
+      - name: Show which glibc it needs
+        if: runner.os == 'Linux'
+        run: objdump -T "$OUT/libbangla.so" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: library-${{ matrix.name }}
+          path: ${{ env.OUT }}/
+          if-no-files-found: error
+
+  package:
+    needs: [build, library]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: built
+
+      - name: Put the release together
+        run: |
+          mkdir -p release library/include
+          mv built/apps/* release/
+          for built in built/library-*; do mv "$built" "library/${built#built/library-}"; done
+          cp crates/bangla-ffi/include/bangla.h library/include/
+          cp LICENSE library/
+          (cd library && zip -r ../release/bangla-library.zip .)
+          cd release && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -57,18 +167,22 @@ jobs:
 
   publish:
     if: github.ref_type == 'tag'
-    needs: build
+    needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --name release --dir release
           # v1.2.0-beta.1 and the like are pre-releases.
           case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
           gh release create "$GITHUB_REF_NAME" release/* --verify-tag --generate-notes \

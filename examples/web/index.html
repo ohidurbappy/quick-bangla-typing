@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bangla Keyboard: web examples</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/icons/icon-small.svg">
+<style>
+  :root { color-scheme: light dark; font: 16px/1.6 system-ui, "Noto Sans Bengali", "Nirmala UI", sans-serif; }
+  body { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1rem 6rem; }
+  h1 { font-size: 1.5rem; } h2 { margin-top: 2.5rem; font-size: 1.125rem; }
+  textarea, input { box-sizing: border-box; width: 100%; padding: .625rem .75rem; font: inherit; font-size: 1.125rem; }
+  output { display: block; min-height: 1.8em; margin-top: .5rem; font-size: 1.25rem; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Using the engine on your own page</h1>
+<p>Both examples are explained in the <a href="https://github.com/ohidurbappy/bangla-keyboard/blob/master/docs/api.md">guide</a>.
+  The source of this page is all there is to them.</p>
+
+<h2>Bangla typing in a text field</h2>
+<p><textarea id="message" rows="4" placeholder="Type: ami tomake bhalobashi" aria-label="Message"></textarea></p>
+<p><input id="search" type="search" placeholder="Works in inputs too" aria-label="Search"></p>
+<p><label><input id="on" type="checkbox" checked style="width:auto"> Bangla (Ctrl + Space)</label></p>
+
+<h2>Converting text</h2>
+<p><textarea id="roman" rows="3" aria-label="Text to convert">ajke khub gorom poreche. tumi kemon acho?</textarea></p>
+<output id="bangla" for="roman" lang="bn">…</output>
+
+<script type="module">
+  // From another site: https://ohidurbappy.github.io/bangla-keyboard/web/attach.js
+  import { attach, Bangla } from '../../web/attach.js';
+
+  const byId = id => document.getElementById(id);
+
+  // One engine for the whole page, remembering what it learned.
+  const engine = new Bangla();
+  const options = {
+    engine,
+    onLearn: () => localStorage.setItem('example.learned', engine.exportLearned()),
+    onToggle: on => { byId('on').checked = on; },
+  };
+  const message = attach(byId('message'), options);
+  attach(byId('search'), options);
+  byId('on').addEventListener('change', e => { message.enabled = e.target.checked; });
+
+  await engine.load();
+  engine.importLearned(localStorage.getItem('example.learned') ?? '');
+
+  const convert = () => { byId('bangla').textContent = engine.convert(byId('roman').value); };
+  byId('roman').addEventListener('input', convert);
+  convert();
+</script>
+</body>
+</html>

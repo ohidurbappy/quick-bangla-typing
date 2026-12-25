@@ -35,6 +35,21 @@ engine to every program. It is one portable file that lives in the
 notification area: no installation, no administrator rights. Settings and learned words are in
 `%APPDATA%\BanglaKeyboard`. Windows does not let it type into programs that run as administrator.
 
+## In your own program
+
+The same engine is there for websites and for other programs. Two lines give a text field on any page Bangla typing:
+
+```html
+<script type="module">
+  import { attach } from 'https://ohidurbappy.github.io/bangla-keyboard/web/attach.js';
+  attach(document.querySelector('textarea'));
+</script>
+```
+
+The **[API guide](docs/api.md)** covers this, converting text in JavaScript, and using the engine from Python, C, C++,
+C#, Go, Java and Rust, or anything else that can call a C library. There is a
+[live example](https://ohidurbappy.github.io/bangla-keyboard/examples/web/) too.
+
 ## Building
 
 You need [Rust](https://rustup.rs) and nothing else; there are no JavaScript packages.
@@ -52,14 +67,17 @@ Run `xtask` after changing anything the web app loads, and commit the result: Gi
 repository as it is, and the service worker refuses files that do not match their stamp.
 
 To release, set `version` in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, commit, and push a tag with
-the same version: `git tag v1.2.0 && git push origin v1.2.0`. GitHub Actions tests, builds and publishes it.
+the same version: `git tag v1.2.0 && git push origin v1.2.0`. GitHub Actions tests, builds and publishes it. The version in `package.json` should follow.
 
 | Path | |
 |---|---|
 | `crates/bangla-core` | the engine: plain Rust, no dependencies, no unsafe code |
+| `crates/bangla-ffi` | its C interface, for other programming languages |
 | `crates/bangla-wasm` | its WebAssembly interface |
 | `crates/bangla-windows` | the Windows program |
 | `index.html`, `sw.js`, `web/` | the web app: plain JavaScript modules, no libraries |
+| `web/bangla.js`, `web/attach.js` | the parts of it that other sites can use |
+| `examples/` | the engine used from other languages; all but the web page run before every release |
 | `model/bangla.model` | lexicon and statistics, built by [`tools/modelgen`](tools/modelgen/README.md) |
 
 ## How good is it?

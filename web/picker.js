@@ -3,6 +3,9 @@
 
 const GAP = 6;
 
+/** Where the visible part of the page ends: a soft keyboard covers the rest. */
+const visibleBottom = () => (visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight);
+
 export class Picker {
   #box;
   #list;
@@ -10,7 +13,7 @@ export class Picker {
   #docked;
   #word = null;
 
-  /** @param {{pick(i), keep()}} actions @param {MediaQueryList} docked */
+  /** @param {{pick(i), keep()}} actions @param {{matches: boolean}} docked whether it is a strip */
   constructor(box, docked, actions) {
     this.#box = box;
     this.#docked = docked;
@@ -53,7 +56,7 @@ export class Picker {
 
   /** How many pixels are missing for the popup to fit below `line`. */
   shortage(line) {
-    return this.#docked.matches ? 0 : line.bottom + GAP + this.#box.offsetHeight - (innerHeight - GAP);
+    return this.#docked.matches ? 0 : line.bottom + GAP + this.#box.offsetHeight - (visibleBottom() - GAP);
   }
 
   /** Put the popup next to `line`, a box in viewport coordinates, as long as that is inside `view`. */
@@ -66,7 +69,7 @@ export class Picker {
     // Scrolled out of sight: keep it measured but do not let it float around.
     style.visibility = line.bottom < view.top || line.top > view.bottom ? 'hidden' : '';
     const { offsetWidth: width, offsetHeight: height } = this.#box;
-    const lowest = innerHeight - GAP - height;
+    const lowest = visibleBottom() - GAP - height;
     if (this.#word) {
       style.minWidth = `${width}px`;
       style.minHeight = `${height}px`;

@@ -45,6 +45,15 @@ fn casual_typing() {
 }
 
 #[test]
+fn converts_whole_text() {
+    let e = engine();
+    let bangla = bangla_core::units::normalize("আমি তোমাকে ভালোবাসি। ৫টা বই, ৩.৫ টাকা...\nতুমি কেমন আছো?");
+    assert_eq!(e.convert("ami tomake bhalobashi. 5ta boi, 3.5 taka...\ntumi kemon acho?"), bangla);
+    assert_eq!(e.convert(&bangla), bangla);
+    assert_eq!(e.convert(""), "");
+}
+
+#[test]
 fn context_changes_the_order() {
     let rank =
         |before: &str, typed: &str, want: &str| engine().suggest(before, typed, 7).iter().position(|s| s.text == want);
@@ -66,6 +75,7 @@ fn first_is_never_a_completion_and_literal_is_always_there() {
             let list = engine().suggest("", w, max);
             assert!(!list.is_empty() && list.len() <= max, "{w} {max}");
             assert_ne!(list[0].kind, Kind::Completion, "{w}");
+            assert_eq!(list[0].text, engine().suggest("", w, 7)[0].text, "{w} {max}");
             assert!(max == 1 || list.iter().any(|s| s.kind == Kind::Literal), "{w}");
         }
     }

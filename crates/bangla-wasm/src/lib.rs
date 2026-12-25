@@ -88,6 +88,13 @@ pub unsafe extern "C" fn predict(before: *mut u8, before_len: usize, max: usize)
     give(with(|e| e.predict(&before, max)).join("\n"))
 }
 
+/// Whole text at once, taking the best word every time.
+#[no_mangle]
+pub unsafe extern "C" fn convert(ptr: *mut u8, len: usize) -> usize {
+    let text = take_text(ptr, len);
+    give(with(|e| e.convert(&text)))
+}
+
 /// Remember that `word` was chosen for `typed` (may be empty) after `before`.
 #[no_mangle]
 pub unsafe extern "C" fn learn(

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/bangla-core", "crates/bangla-wasm", "crates/bangla-windows", "tools/modelgen", "tools/xtask"]
+members = ["crates/bangla-core", "crates/bangla-ffi", "crates/bangla-wasm", "crates/bangla-windows", "tools/modelgen", "tools/xtask"]
 
 [workspace.package]
 version = "1.0.0"

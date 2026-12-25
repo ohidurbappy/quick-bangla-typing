@@ -7,7 +7,7 @@
 // intercepting letter keys, soft keyboards, which report no usable key events,
 // take the same path as hardware ones.
 
-import { engine, isWordChar } from './engine.js';
+import { isWordChar } from './bangla.js';
 
 const CHOICES = 7;
 const PREDICTIONS = 5;
@@ -20,7 +20,9 @@ export class Composer {
   view = null;
 
   #area;
+  #engine;
   #hooks;
+  #signal;
   #text = '';
   #words = [];
   #composing = false;
@@ -35,32 +37,43 @@ export class Composer {
   #spellings = new Set();
 
   /**
-   * @param {HTMLTextAreaElement} area
+   * @param {HTMLTextAreaElement|HTMLInputElement} area
+   * @param {import('./bangla.js').Bangla} engine may still be loading: call `engineReady` when it is done
    * @param {{changed(), show(view), learned(), learning(): boolean, predicting(): boolean, touch(): boolean}} hooks
+   * @param {AbortSignal} [signal] lets go of the page when aborted
    */
-  constructor(area, hooks) {
+  constructor(area, engine, hooks, signal) {
+    this.#engine = engine;
     this.#hooks = hooks;
+    this.#signal = signal;
     this.#attach(area);
-    document.addEventListener('selectionchange', () => this.#onSelect());
+    document.addEventListener('selectionchange', () => this.#onSelect(), { signal });
   }
 
   #attach(area) {
     this.#area = area;
-    area.addEventListener('keydown', e => this.#onKey(e));
-    area.addEventListener('beforeinput', e => this.#onBeforeInput(e));
-    area.addEventListener('input', e => this.#onInput(e));
-    area.addEventListener('compositionstart', () => { this.#composing = true; });
-    area.addEventListener('compositionend', () => {
+    this.#text = area.value;
+    const on = (type, listener) => area.addEventListener(type, listener, { signal: this.#signal });
+    // Ahead of the page's own listeners, which may send the text off on Enter.
+    area.addEventListener('keydown', e => this.#onKey(e), { capture: true, signal: this.#signal });
+    on('beforeinput', e => this.#onBeforeInput(e));
+    on('input', e => this.#onInput(e));
+    on('compositionstart', () => { this.#composing = true; });
+    on('compositionend', () => {
       this.#composing = false;
       if (this.#editing) return;
       this.#finishWaiting();
       this.refresh();
     });
-    area.addEventListener('focus', () => this.refresh());
-    area.addEventListener('blur', () => {
+    on('focus', () => this.refresh());
+    on('blur', () => {
       this.teach();
       this.#show(null);
     });
+  }
+
+  #focused() {
+    return this.#area.getRootNode().activeElement === this.#area;
   }
 
   // ---- the text as a whole ----
@@ -92,7 +105,7 @@ export class Composer {
   /** Setting `value` leaves the undo history, which would bring back pieces of another text. */
   #renewArea() {
     const old = this.#area;
-    const focused = document.activeElement === old;
+    const focused = this.#focused();
     this.#attach(old.cloneNode());
     this.#composing = false;
     old.replaceWith(this.#area);
@@ -137,7 +150,7 @@ export class Composer {
     const { before, typed, word } = this.#habit;
     this.#habit = null;
     if (!this.#hooks.learning()) return;
-    engine.learn(before, typed, word);
+    this.#engine.learn(before, typed, word);
     this.#hooks.learned();
   }
 
@@ -146,7 +159,7 @@ export class Composer {
   /** Show what fits the word at the caret. Safe to call at any time. */
   refresh() {
     const word = this.#current();
-    if (!word || !engine.ready || document.activeElement !== this.#area) {
+    if (!word || !this.#engine.ready || !this.#focused()) {
       const stillNext = this.view?.next && this.view.at === this.#area.selectionStart && this.#collapsed();
       if (!stillNext) this.#show(null);
       return;
@@ -155,7 +168,7 @@ export class Composer {
     const typed = this.#text.slice(word.start, word.end);
     const same = this.view?.typed === typed && this.view.word === word && this.view.before === before;
     // Rebuilding an unchanged list would swallow a click that is just being made.
-    if (!same) this.#show({ word, before, typed, items: engine.suggest(before, typed, CHOICES), active: 0 });
+    if (!same) this.#show({ word, before, typed, items: this.#engine.suggest(before, typed, CHOICES), active: 0 });
   }
 
   /** Commit candidate `i`, by click or tap. */
@@ -198,7 +211,7 @@ export class Composer {
     const lineIsDone = /^\s*(\n|$)/.test(this.#text.slice(at, at + 200));
     // The desktop popup would cover the text that follows; the touch strip has its own place.
     if (!this.#hooks.predicting() || !(lineIsDone || this.#hooks.touch())) return this.#show(null);
-    const items = engine.predict(this.#text.slice(0, at), PREDICTIONS).map(text => ({ text }));
+    const items = this.#engine.predict(this.#text.slice(0, at), PREDICTIONS).map(text => ({ text }));
     this.#show(items.length ? { next: true, at, items, active: -1 } : null);
   }
 
@@ -209,8 +222,9 @@ export class Composer {
     this.#editing = true;
     const area = this.#area;
     area.setSelectionRange(start, end);
-    if (document.activeElement !== area || !document.execCommand('insertText', false, insert)) {
+    if (!this.#focused() || !document.execCommand('insertText', false, insert)) {
       area.setRangeText(insert, start, end, 'end');
+      area.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: insert }));
     }
     this.#editing = false;
     this.#text = area.value;
@@ -267,15 +281,15 @@ export class Composer {
    * still loading, or by a soft keyboard in the middle of its own composition.
    */
   #finishWaiting() {
-    if (!engine.ready || this.#composing) return;
+    if (!this.#engine.ready || this.#composing) return;
     for (const range of this.#words.filter(w => w.waiting)) {
       const { start, end } = range;
       const caret = this.#area.selectionStart;
       const before = this.#text.slice(0, start);
       const typed = this.#text.slice(start, end);
-      const word = engine.suggest(before, typed, CHOICES)[0].text;
+      const word = this.#engine.suggest(before, typed, CHOICES)[0].text;
       const next = this.#text.slice(end, end + 1);
-      const tail = next && engine.punctuation(word.at(-1), next);
+      const tail = next && this.#engine.punctuation(word.at(-1), next);
       this.teach();
       this.#words = this.#words.filter(w => w !== range);
       this.#edit(start, end + next.length, word + tail);
@@ -301,7 +315,7 @@ export class Composer {
         this.#commit(picked.text);
       } else {
         const word = view.items[view.active].text;
-        this.#commit(word, engine.punctuation(word.at(-1), c));
+        this.#commit(word, this.#engine.punctuation(word.at(-1), c));
       }
       return true;
     }
@@ -323,7 +337,7 @@ export class Composer {
       return true;
     }
     const hug = afterFreeSpace && HUGS_WORD.test(c) ? 1 : 0;
-    const written = engine.punctuation(this.#text[start - hug - 1] ?? '', c);
+    const written = this.#engine.punctuation(this.#text[start - hug - 1] ?? '', c);
     const unfinished = this.#words.find(w => w.end === start);
     if (unfinished || (written === c && !hug)) return false;
     this.teach();
@@ -352,8 +366,21 @@ export class Composer {
     return true;
   }
 
+  /** Catch up if the page has set `value` itself, as when a message was sent. */
+  #notice() {
+    if (this.#composing || this.#area.value === this.#text) return;
+    const change = difference(this.#text, this.#area.value);
+    this.#text = this.#area.value;
+    this.#track(change, false);
+    this.#habit = this.#last = null;
+    this.#freeSpace = -1;
+    this.#show(null);
+    this.refresh();
+  }
+
   #onKey(e) {
     if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey) return;
+    this.#notice();
     const { view } = this;
     const highlighted = view?.active >= 0;
     let done = false;
@@ -366,13 +393,15 @@ export class Composer {
       this.keep();
       done = true;
     } else if (e.key === 'Enter' && view?.typed) {
-      this.#commit(view.items[view.active].text); // the key itself then adds the line
+      // The key itself then adds the line, or sends the message.
+      this.#commit(view.items[view.active].text);
+      this.#show(null);
     } else if ((e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) && highlighted) {
       if (view.next) this.#commitNext(view.active);
       else this.#commit(view.items[view.active].text);
       done = true;
     } else if (e.key === 'Delete' && e.shiftKey && highlighted && view.typed) {
-      engine.forget(view.items[view.active].text);
+      this.#engine.forget(view.items[view.active].text);
       this.#hooks.learned();
       this.view = null;
       this.refresh();
@@ -380,12 +409,16 @@ export class Composer {
     } else if (e.key.length === 1 && !isWordChar(e.key)) {
       done = this.#type(e.key);
     }
-    if (done) e.preventDefault();
+    if (done) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
   }
 
   /** The same for keyboards whose keydown does not say what was pressed. */
   #onBeforeInput(e) {
     if (e.isComposing || !e.cancelable || this.#editing) return;
+    this.#notice();
     let done = false;
     if (e.inputType === 'insertText' && e.data?.length === 1 && !isWordChar(e.data)) done = this.#type(e.data);
     else if (e.inputType === 'insertLineBreak' && this.view?.active >= 0) done = this.#type('\n');
@@ -433,12 +466,12 @@ export class Composer {
   #mapStray({ at, inserted }) {
     if (inserted.length > 2 || /[A-Za-z^`\n]/.test(inserted) || this.#words.some(w => w.end === at)) return;
     let written = '';
-    for (const c of inserted) written += engine.punctuation(written.at(-1) ?? this.#text[at - 1] ?? '', c);
+    for (const c of inserted) written += this.#engine.punctuation(written.at(-1) ?? this.#text[at - 1] ?? '', c);
     if (written !== inserted) this.#edit(at, at + inserted.length, written);
   }
 
   #onSelect() {
-    if (this.#editing || document.activeElement !== this.#area) return;
+    if (this.#editing || !this.#focused()) return;
     const caret = this.#area.selectionEnd;
     if (this.#last && caret !== this.#last.end) this.#last = null;
     if (caret !== this.#freeSpace) this.#freeSpace = -1;

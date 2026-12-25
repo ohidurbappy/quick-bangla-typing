@@ -141,9 +141,10 @@ impl Engine {
         });
         out.truncate(max);
 
-        // The literal spelling is always reachable.
-        match out.iter_mut().find(|s| s.text == literal) {
-            Some(s) => s.kind = Kind::Literal,
+        // The literal spelling is always reachable, but not instead of the best.
+        match out.iter().position(|s| s.text == literal) {
+            Some(i) => out[i].kind = Kind::Literal,
+            None if max == 1 && !out.is_empty() => {}
             None => {
                 let cost = out.last().map_or(0.0, |s| s.cost);
                 out.truncate(max.saturating_sub(1));
@@ -171,6 +172,31 @@ impl Engine {
             }
         }
         out.truncate(max);
+        out
+    }
+
+    /// Whole text at once: the best word for every roman one, each judged by the
+    /// words before it, and Bangla digits and punctuation. Text that is already
+    /// Bangla stays as it is.
+    pub fn convert(&self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len() * 3);
+        let mut rest = text;
+        while let Some(c) = rest.chars().next() {
+            let end = rest.find(|c| !Self::is_word_char(c)).unwrap_or(rest.len());
+            if end > 0 {
+                let best = self.suggest(&out, &rest[..end], 1).swap_remove(0);
+                out += &best.text;
+                rest = &rest[end..];
+                continue;
+            }
+            let previous = out.chars().next_back();
+            if rules::is_dots(previous, c) {
+                out.pop();
+                out.push('.');
+            }
+            out.push(rules::punctuation(previous, c));
+            rest = &rest[c.len_utf8()..];
+        }
         out
     }
 

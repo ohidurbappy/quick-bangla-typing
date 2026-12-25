@@ -1,0 +1,27 @@
+{
+  "name": "bangla-keyboard",
+  "version": "1.0.0",
+  "description": "Phonetic Bangla input: transliteration, context-aware suggestions, and typing in any text field",
+  "license": "MIT",
+  "repository": "github:ohidurbappy/bangla-keyboard",
+  "homepage": "https://ohidurbappy.github.io/bangla-keyboard/",
+  "type": "module",
+  "exports": {
+    ".": "./web/bangla.js",
+    "./attach": "./web/attach.js",
+    "./bangla.wasm": "./web/bangla.wasm",
+    "./bangla.model": "./model/bangla.model"
+  },
+  "files": [
+    "model/bangla.model",
+    "web/attach.js",
+    "web/bangla.js",
+    "web/bangla.wasm",
+    "web/caret.js",
+    "web/composer.js",
+    "web/picker.js"
+  ],
+  "engines": {
+    "node": ">=22.3"
+  }
+}

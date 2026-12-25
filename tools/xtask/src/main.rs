@@ -16,11 +16,14 @@ const TARGET: &str = "wasm32-unknown-unknown";
 
 /// Precached besides everything in `web/`.
 const FILES: &[&str] = &[
-    "assets/icons/icon-180.png",
-    "assets/icons/icon-192.png",
+    "assets/icons/app-192.png",
+    "assets/icons/app-512.png",
+    "assets/icons/app-apple-180.png",
+    "assets/icons/app-maskable-192.png",
+    "assets/icons/app-maskable-512.png",
+    "assets/icons/app-monochrome-512.png",
     "assets/icons/icon-32.png",
-    "assets/icons/icon-512.png",
-    "assets/icons/icon-maskable-512.png",
+    "assets/icons/icon-small.svg",
     "index.html",
     "manifest.json",
     "model/bangla.model",
@@ -85,7 +88,7 @@ fn list(root: &Path, dir: &str, out: &mut Vec<String>) -> Result<()> {
 /// ends but it publishes LF, so such files are put right first.
 fn read_as_served(path: &Path) -> Result<Vec<u8>> {
     let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let is_text = path.extension().is_some_and(|e| ["html", "js", "css", "json"].iter().any(|t| e == *t));
+    let is_text = path.extension().is_some_and(|e| ["html", "js", "css", "json", "svg"].iter().any(|t| e == *t));
     if !is_text || !bytes.contains(&b'\r') {
         return Ok(bytes);
     }

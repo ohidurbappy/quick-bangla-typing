@@ -1,9 +1,9 @@
 // Ties the editor, the drafts and the controls together.
 
+import { Bangla } from './bangla.js';
 import { CaretMirror } from './caret.js';
 import { Composer } from './composer.js';
 import { Drafts, newId, titleOf } from './drafts.js';
-import { engine } from './engine.js';
 import { fillHelp } from './help.js';
 import { ago, defaultLanguage, number, t, translate } from './i18n.js';
 import { icon, Picker } from './picker.js';
@@ -51,12 +51,13 @@ const drafts = new Drafts();
 
 // ---- editor ----
 
+const engine = new Bangla();
 const mirror = new CaretMirror(byId('mirror'));
 const picker = new Picker(byId('picker'), docked, {
   pick: i => composer.pick(i),
   keep: () => composer.keep(),
 });
-const composer = new Composer(byId('area'), {
+const composer = new Composer(byId('area'), engine, {
   changed() {
     dirty = true;
     saveSoon();
