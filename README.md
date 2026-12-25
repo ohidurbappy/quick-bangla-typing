@@ -4,7 +4,7 @@ Write Bangla the way you would text it: type `ami tomake bhalobashi`, get আম
 
 **[Open the web app](https://ohidurbappy.github.io/bangla-keyboard/)** – installs as an app and works offline.
 
-![The web app](screenshot.png)
+![The web app](docs/screenshot.png)
 
 - **Suggestions that read the sentence.** Candidates are ranked by how people really spell Bangla in
   roman letters *and* by the words before the caret. After a number, `ta` is টা; elsewhere it is তা.
