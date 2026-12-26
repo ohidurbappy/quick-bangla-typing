@@ -12,10 +12,11 @@
 1. **Open a developer account** at <https://storedeveloper.microsoft.com>. It is free. Microsoft wants a *company*
    account from a business, from anybody who publishes as part of their trade, and where the publisher name looks like
    that of a business, as Cubicbits may. A company has to be verified, and an individual account cannot be turned into
-   one later. Give **Cubicbits** as the publisher display name.
-2. **Reserve the name**: *Apps and games → New product → MSIX or PWA app*, then “Bangla Keyboard”. Names are unique, and
-   this one may be gone. If so, reserve another, such as “Cubicbits Bangla Keyboard”, and use it as `DisplayName` in the
-   next step and as the product name in both listings. A reservation lasts three months.
+   one later. The account publishes as **ORB Apps**; Cubicbits is named in the listing as the
+   developer.
+2. **Reserve the name**: *Apps and games → New product → MSIX or PWA app*, then the name. Done: it is “Bangla IME”, Store ID
+   `9NXLJMKZDJBN`. The name must be the `DisplayName` in the next step and the product name in both listings. A reservation
+   lasts three months.
 3. **Copy the identity**: *Product management → Product identity* shows three values. Put them into
    [`identity.psd1`](../windows/identity.psd1) exactly as they are, and commit it. They are not secret.
 4. **Push**, so that <https://ohidurbappy.github.io/bangla-keyboard/privacy.html> opens.
@@ -27,7 +28,7 @@
 2. Build the package, in PowerShell 7:
 
    ```powershell
-   ./packaging/windows/build.ps1 -ForStore      # dist\BanglaKeyboard_<version>_x64.msix
+   ./packaging/windows/build.ps1 -ForStore      # dist\BanglaIME_<version>_x64.msix
    ```
 
    It is not signed. The Store does that, so no certificate has to be bought.
@@ -36,7 +37,7 @@
 
    ```powershell
    Add-AppxPackage -Register target\package\content\AppxManifest.xml
-   Get-AppxPackage *BanglaKeyboard* | Remove-AppxPackage                 # afterwards
+   Get-AppxPackage *BanglaIME* | Remove-AppxPackage                 # afterwards
    ```
 
    First quit a copy that is already running, and rename `%APPDATA%\BanglaKeyboard` for the time being: the app goes on
@@ -80,7 +81,7 @@ Center only takes back its own columns and IDs.
 **Submission options → restricted capabilities → `runFullTrust`**
 
 ```
-Bangla Keyboard is a classic Win32 desktop program (Rust, Windows API) packaged as MSIX. It turns what the user types in English letters into Bangla in whatever desktop program has the focus. This needs full trust, because an app container cannot:
+Bangla IME is a classic Win32 desktop program (Rust, Windows API) packaged as MSIX. It turns what the user types in English letters into Bangla in whatever desktop program has the focus. This needs full trust, because an app container cannot:
 - see key presses meant for other programs (SetWindowsHookEx with WH_KEYBOARD_LL),
 - type the chosen word into them (SendInput),
 - find the text cursor and recognise password fields through UI Automation and Active Accessibility, to show the suggestions beside the text and to stay out of passwords,
@@ -91,7 +92,7 @@ It never asks for administrator rights, installs no driver or service, and conta
 **Submission options → notes for certification**
 
 ```
-Thank you for testing Bangla Keyboard. No account, no internet connection and no Bangla keyboard layout is needed.
+Thank you for testing Bangla IME. No account, no internet connection and no Bangla keyboard layout is needed.
 
 The app has no main window. It runs in the notification area: look for the icon with the letter অ near the clock, if necessary behind the "Show hidden icons" arrow. The first start opens a help window; close it to go on. Starting the app again from the Start menu opens its tools.
 

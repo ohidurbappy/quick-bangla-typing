@@ -38,7 +38,7 @@
         Square44x44Logo="Assets\AppList.png"
         Square150x150Logo="Assets\MediumTile.png">
         <uap:DefaultTile Square71x71Logo="Assets\SmallTile.png" Wide310x150Logo="Assets\WideTile.png"
-          Square310x310Logo="Assets\LargeTile.png" ShortName="Bangla Keyboard"/>
+          Square310x310Logo="Assets\LargeTile.png" ShortName="Bangla IME"/>
       </uap:VisualElements>
       <Extensions>
         <!-- Off until the user turns it on in the menu. -->

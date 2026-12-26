@@ -1,7 +1,7 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-Builds the package for the Microsoft Store: dist\BanglaKeyboard_<version>_x64.msix
+Builds the package for the Microsoft Store: dist\BanglaIME_<version>_x64.msix
 
 .DESCRIPTION
 Needs Rust and the packaging tools of the Windows SDK. If the SDK is not
@@ -93,7 +93,7 @@ if ($packaging) { [void] $packaging.ParentNode.RemoveChild($packaging) }
 $config.Save("$work\pri.xml")
 Invoke-Tool "$tools\makepri.exe" new /pr $content /cf "$work\pri.xml" /mn "$content\AppxManifest.xml" /of "$content\resources.pri" /o
 
-$package = Join-Path $dist "BanglaKeyboard_${version}_x64.msix"
+$package = Join-Path $dist "BanglaIME_${version}_x64.msix"
 Invoke-Tool "$tools\makeappx.exe" pack /d $content /p $package /o
 
 Write-Host "Built $package"

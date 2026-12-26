@@ -6,7 +6,7 @@ same as in English; upload them for this language too, or it shows none.
 ## Product name
 
 ```
-Bangla Keyboard
+Bangla IME
 ```
 
 ## Short description

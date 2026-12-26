@@ -137,13 +137,13 @@ fn main() {
     WINDOW.store(window as isize, Ordering::Relaxed);
     popup::create();
     let Some(hook) = hook::Handle::start(&settings, store.learned()) else {
-        tray::error("Windows did not allow Bangla Keyboard to read the keyboard.");
+        tray::error("Windows did not allow Bangla IME to read the keyboard.");
         return;
     };
     let mut tray = Tray::new(window);
     tray.update(&settings);
     if saved.is_none() {
-        tray.balloon("Bangla Keyboard is on", "Type Bangla by sound in any program. Ctrl+Space switches to English.");
+        tray.balloon("Bangla IME is on", "Type Bangla by sound in any program. Ctrl+Space switches to English.");
     }
     let taskbar_created = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
     let app = App { store, settings, tray, hook, converting: false, taskbar_created };
@@ -172,7 +172,7 @@ fn meet_the_other(window: HWND) {
     // the installed one from ever running.
     if package::family().is_some() && !window.is_null() && !package::owns(window) {
         tray::error(
-            "Another copy of Bangla Keyboard is running, one that was downloaded.\n\n\
+            "Another copy is running, one that was downloaded. Older ones are called Bangla Keyboard.\n\n\
              Click its icon near the clock with the right button, turn off \u{201C}Start with Windows\u{201D} and \
              choose \u{201C}Quit\u{201D}. Then open this one again. It goes on with your settings and learned words.",
         );
@@ -197,7 +197,7 @@ fn create_window() -> HWND {
             ..Default::default()
         };
         RegisterClassW(&info);
-        let title = w!("Bangla Keyboard");
+        let title = w!("Bangla IME");
         let window = CreateWindowExW(0, CLASS, title, WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), instance, null());
         WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
         window
@@ -251,7 +251,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM,
         // An entry in the Start menu that only points at the clock looks broken.
         ALREADY_RUNNING if wparam != 0 && package::family().is_some() => open_tools(),
         ALREADY_RUNNING => {
-            with(|a| a.tray.balloon("Bangla Keyboard is already running", "Its icon is near the clock."));
+            with(|a| a.tray.balloon("Bangla IME is already running", "Its icon is near the clock."));
         }
         TRAY => match tray::event(wparam, lparam) {
             Some(tray::Event::Toggle) => {

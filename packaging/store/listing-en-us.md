@@ -5,7 +5,7 @@ Copy each block into the field of the same name. Leave *What's new* empty for th
 ## Product name
 
 ```
-Bangla Keyboard
+Bangla IME
 ```
 
 ## Short description

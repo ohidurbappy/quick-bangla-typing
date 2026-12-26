@@ -17,7 +17,7 @@ const RT_MANIFEST: u32 = 24;
 const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity type="win32" name="BanglaKeyboard" version="@VERSION@"/>
-  <description>Bangla Keyboard</description>
+  <description>Bangla IME</description>
   <dependency>
     <dependentAssembly>
       <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0"
@@ -126,12 +126,12 @@ fn version_info(version: [u16; 4], dotted: &str) -> Vec<u8> {
 
     let strings = [
         ("CompanyName", env::var("CARGO_PKG_AUTHORS").unwrap()),
-        ("FileDescription", "Bangla Keyboard".into()),
+        ("FileDescription", "Bangla IME".into()),
         ("FileVersion", dotted.into()),
         ("InternalName", "BanglaKeyboard".into()),
         ("LegalCopyright", format!("\u{A9} {}", env::var("CARGO_PKG_AUTHORS").unwrap())),
         ("OriginalFilename", "BanglaKeyboard.exe".into()),
-        ("ProductName", "Bangla Keyboard".into()),
+        ("ProductName", "Bangla IME".into()),
         ("ProductVersion", dotted.into()),
     ];
     let strings = strings.map(|(name, value)| {

@@ -100,8 +100,8 @@ impl Tray {
         let mut data = self.data(NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP);
         let mode = if settings.bangla { "Bangla" } else { "English" };
         let tip = match settings.shortcut {
-            Shortcut::None => format!("Bangla Keyboard: {mode}"),
-            shortcut => format!("Bangla Keyboard: {mode} ({} switches)", shortcut.name()),
+            Shortcut::None => format!("Bangla IME: {mode}"),
+            shortcut => format!("Bangla IME: {mode} ({} switches)", shortcut.name()),
         };
         copy_into(&mut data.szTip, &tip);
         unsafe {
@@ -194,7 +194,7 @@ pub fn confirm_forget(owner: HWND) -> bool {
         hwndParent: owner,
         dwFlags: TDF_ALLOW_DIALOG_CANCELLATION,
         dwCommonButtons: TDCBF_CANCEL_BUTTON,
-        pszWindowTitle: w!("Bangla Keyboard"),
+        pszWindowTitle: w!("Bangla IME"),
         Anonymous1: TASKDIALOGCONFIG_0 { pszMainIcon: TD_WARNING_ICON },
         pszMainInstruction: w!("Forget the words learned from your typing?"),
         pszContent: w!("This includes every choice you made between spellings. It cannot be undone."),
@@ -246,7 +246,7 @@ pub fn help(settings: &Settings) {
         cbSize: size_of::<TASKDIALOGCONFIG>() as u32,
         dwFlags: TDF_ALLOW_DIALOG_CANCELLATION,
         dwCommonButtons: TDCBF_CLOSE_BUTTON,
-        pszWindowTitle: w!("Bangla Keyboard"),
+        pszWindowTitle: w!("Bangla IME"),
         pszMainInstruction: w!("Typing Bangla in any program"),
         pszContent: content.as_ptr(),
         pszFooter: footer.as_ptr(),
@@ -258,7 +258,7 @@ pub fn help(settings: &Settings) {
 }
 
 pub fn error(text: &str) {
-    unsafe { MessageBoxW(null_mut(), wide(text).as_ptr(), w!("Bangla Keyboard"), MB_OK | MB_ICONERROR) };
+    unsafe { MessageBoxW(null_mut(), wide(text).as_ptr(), w!("Bangla IME"), MB_OK | MB_ICONERROR) };
 }
 
 #[cfg(test)]

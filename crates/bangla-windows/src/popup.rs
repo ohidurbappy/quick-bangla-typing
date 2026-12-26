@@ -72,7 +72,7 @@ pub fn create() {
         CreateWindowExW(
             style,
             class,
-            w!("Bangla Keyboard"),
+            w!("Bangla IME"),
             WS_POPUP,
             0,
             0,
