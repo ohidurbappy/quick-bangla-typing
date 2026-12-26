@@ -33,6 +33,8 @@ export class Composer {
   #habit = null;
   /** Caret position right after a space nobody typed, or -1. */
   #freeSpace = -1;
+  /** What was highlighted for the word in progress when the focus left it. */
+  #left = null;
   /** Spellings committed since the text was loaded, to recognise them after an undo. */
   #spellings = new Set();
 
@@ -67,6 +69,8 @@ export class Composer {
     });
     on('focus', () => this.refresh());
     on('blur', () => {
+      const { view } = this;
+      this.#left = view?.typed ? { word: view.word, text: this.#text, choice: view.items[view.active].text } : null;
       this.teach();
       this.#show(null);
     });
@@ -137,6 +141,17 @@ export class Composer {
     this.#show(null);
   }
 
+  /**
+   * Put finished text in place of a range, as one step to undo. None of it is
+   * taken for something being typed. Call `finish` before working out the range.
+   */
+  replace(start, end, text) {
+    this.teach();
+    this.#area.focus({ preventScroll: true }); // without the focus there would be no undo
+    this.#edit(start, end, text);
+    this.#show(null);
+  }
+
   toggleLanguage() {
     if (this.view?.typed) this.#commit(this.view.items[this.view.active].text);
     this.bangla = !this.bangla;
@@ -168,7 +183,17 @@ export class Composer {
     const typed = this.#text.slice(word.start, word.end);
     const same = this.view?.typed === typed && this.view.word === word && this.view.before === before;
     // Rebuilding an unchanged list would swallow a click that is just being made.
-    if (!same) this.#show({ word, before, typed, items: this.#engine.suggest(before, typed, CHOICES), active: 0 });
+    if (same) return;
+    const items = this.#engine.suggest(before, typed, CHOICES);
+    this.#show({ word, before, typed, items, active: this.#highlighted(word, items) });
+    this.#left = null;
+  }
+
+  /** The item to begin with: the first, or the one highlighted before the focus went to a button. */
+  #highlighted(word, items) {
+    const left = this.#left;
+    if (left?.word !== word || left.text !== this.#text) return 0;
+    return Math.max(0, items.findIndex(item => item.text === left.choice));
   }
 
   /** Commit candidate `i`, by click or tap. */
@@ -221,8 +246,7 @@ export class Composer {
   #edit(start, end, insert) {
     this.#editing = true;
     const area = this.#area;
-    area.setSelectionRange(start, end);
-    if (!this.#focused() || !document.execCommand('insertText', false, insert)) {
+    if (!this.#focused() || !write(area, start, end, insert)) {
       area.setRangeText(insert, start, end, 'end');
       area.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: insert }));
     }
@@ -284,21 +308,22 @@ export class Composer {
     if (!this.#engine.ready || this.#composing) return;
     for (const range of this.#words.filter(w => w.waiting)) {
       const { start, end } = range;
-      const caret = this.#area.selectionStart;
+      const { selectionStart, selectionEnd, selectionDirection } = this.#area;
       const before = this.#text.slice(0, start);
       const typed = this.#text.slice(start, end);
-      const word = this.#engine.suggest(before, typed, CHOICES)[0].text;
+      const items = this.#engine.suggest(before, typed, CHOICES);
+      const word = items[this.#highlighted(range, items)].text;
       const next = this.#text.slice(end, end + 1);
       const tail = next && this.#engine.punctuation(word.at(-1), next);
       this.teach();
       this.#words = this.#words.filter(w => w !== range);
       this.#edit(start, end + next.length, word + tail);
-      if (caret === end + next.length) {
+      if (selectionStart === selectionEnd && selectionEnd === end + next.length) {
         this.#afterCommit({ before, typed, word, start, tail });
       } else {
         this.#habit = { before, typed, word };
-        const moved = caret <= start ? caret : caret + word.length - typed.length;
-        this.#area.setSelectionRange(moved, moved);
+        const moved = at => (at <= start ? at : Math.max(start, at + word.length - typed.length));
+        this.#area.setSelectionRange(moved(selectionStart), moved(selectionEnd), selectionDirection);
       }
     }
   }
@@ -526,8 +551,53 @@ export class Composer {
   }
 }
 
+/**
+ * Put text in place of a range of `area`, which must have the focus, as one step
+ * the user can undo. False if the browser cannot do that.
+ */
+export function write(area, start, end, text) {
+  const { value } = area;
+  // Browsers only cut between whole characters: asked for the য় of হয়ে, they take the ে as well.
+  let from = start;
+  let to = end;
+  while (hangsOn(value[to - 1], value[to])) to++;
+  while (from && (hangsOn(value[from - 1], value[from]) || hangsOn(value[from - 1], value[to]))) from--;
+  let whole = value.slice(from, start) + text + value.slice(end, to);
+  // Chromium's redo loses lines if the empty last one was replaced with them. That remains where only
+  // the old text ends with an empty line, as when Word text is pasted over all of it: undo is right, also
+  // after a redo, but the redo brings back the first of the new lines at most. Taking the line break
+  // out by itself would avoid it, but then there would be two steps to undo.
+  if (from < to && to === value.length && value.endsWith('\n') && whole.endsWith('\n')) {
+    to--;
+    whole = whole.slice(0, -1);
+  }
+  area.setSelectionRange(from, to);
+  const done = whole
+    ? (whole.includes('\n') && writeLines(area, whole)) || document.execCommand('insertText', false, whole)
+    : from === to || document.execCommand('delete');
+  if (!done) return false;
+  const caret = start + text.length;
+  if (area.selectionStart !== caret) area.setSelectionRange(caret, caret);
+  return true;
+}
+
+/** With insertText, Chromium's time grows with the square of the lines: half a minute for 6000. */
+function writeLines(area, text) {
+  const { value, selectionStart, selectionEnd } = area;
+  const html = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+  if (!document.execCommand('insertHTML', false, html)) return false;
+  if (area.value === value.slice(0, selectionStart) + text + value.slice(selectionEnd)) return true;
+  document.execCommand('undo'); // a browser that takes it for more than text
+  return false;
+}
+
+/** Whether two neighbours in a text are, or are part of, one character to the reader. */
+function hangsOn(before = ' ', after = ' ') {
+  return /[\p{M}\u200c\u200d\udc00-\udfff]/u.test(after) || (/[\u09cd\u200d]/.test(before) && /\S/.test(after));
+}
+
 /** The one stretch in which two texts differ. `caret`, if known, is its likely end in `now`. */
-function difference(old, now, caret) {
+export function difference(old, now, caret) {
   let tail = now.length - caret;
   if (caret === undefined || !old.endsWith(now.slice(caret))) {
     tail = 0;

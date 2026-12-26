@@ -11,6 +11,7 @@ const decoder = new TextDecoder();
 /** Only this much of the text to the left can matter to the engine. */
 const CONTEXT = 300;
 
+const FLAWS = { l: 'letter', i: 'invisible', s: 'sign', t: 'khandaTa', v: 'visarga', d: 'danda' };
 const KINDS = { m: 'match', c: 'completion', l: 'literal' };
 
 /** Whether a character is part of a roman word, rather than ending it. */
@@ -52,6 +53,13 @@ export class Bangla {
     await this.#loading;
   }
 
+  /** Only what works without the model, which is a small part of the download: see "finished text" below. */
+  async loadTools({ wasm = new URL('./bangla.wasm', import.meta.url) } = {}) {
+    if (this.#wasm) return;
+    const { instance } = await WebAssembly.instantiate(await bytesOf(wasm));
+    this.#wasm ??= instance.exports;
+  }
+
   async #start({
     onProgress,
     wasm = new URL('./bangla.wasm', import.meta.url),
@@ -59,10 +67,7 @@ export class Bangla {
   } = {}) {
     const data = bytesOf(model, onProgress);
     data.catch(() => {}); // reported below, after the code has had its turn
-    if (!this.#wasm) {
-      const { instance } = await WebAssembly.instantiate(await bytesOf(wasm));
-      this.#wasm = instance.exports;
-    }
+    await this.loadTools({ wasm });
     if (!this.#wasm.load(...this.#pass(await data))) throw new Error('unusable model');
     this.ready = true;
   }
@@ -118,6 +123,67 @@ export class Bangla {
   punctuation(previous, c) {
     if (!this.#wasm) return c;
     return String.fromCodePoint(this.#wasm.punctuation(previous ? previous.codePointAt(0) : 0, c.codePointAt(0)));
+  }
+
+  // ---- finished text ----
+  // Used by the tools of the web app, and not yet part of the documented API.
+
+  /**
+   * `convert` for part of a text by others: leaves addresses, tags and abbreviations alone. Needs the model.
+   * @returns {{text: string, changed: boolean}} if `changed` is false for all parts, the text is to stay as it is
+   */
+  convertPart(text) {
+    const result = this.#take(this.#wasm.convert_part(...this.#pass(text)));
+    return { text: result.slice(1), changed: result[0] === '!' };
+  }
+
+  /** @returns {{text: string, unknown: string[]}} `unknown` are characters left as they were */
+  bijoyToUnicode(text) {
+    return this.#converted(this.#wasm.bijoy_to_unicode(...this.#pass(text)));
+  }
+
+  /** `older` is for fonts from before Bijoy 52. */
+  unicodeToBijoy(text, older = false) {
+    return this.#converted(this.#wasm.unicode_to_bijoy(...this.#pass(text), Number(older)));
+  }
+
+  /**
+   * Wrong characters in Bangla text, in order. Those that need the dictionary are not found without
+   * the model: khandaTa, visarga, and ো written as া + ে. Even then some that are found are not `sure`.
+   * @returns {{why: 'letter'|'invisible'|'sign'|'khandaTa'|'visarga'|'danda', sure: boolean, start: number, end: number, to: string}[]}
+   */
+  findFlaws(text) {
+    const lines = this.#take(this.#wasm.find_flaws(...this.#pass(text)));
+    return lines.split('\n').filter(Boolean).map(line => {
+      const [start, length, to] = line.slice(2).split('\t');
+      return { why: FLAWS[line[0]], sure: line[1] === '!', start: Number(start), end: Number(start) + Number(length), to };
+    });
+  }
+
+  /** All digits in a text as Bangla ones, or as English ones. */
+  digits(text, bangla = true) {
+    return this.#take(this.#wasm.digits(...this.#pass(text), Number(bangla)));
+  }
+
+  /**
+   * A number with commas, in words, and as an amount of money. Null if `text` is not a number.
+   * `words` and `taka` are empty if there is no such form. `lakh` writes লাখ for লক্ষ.
+   */
+  number(text, lakh = false) {
+    const [bangla, english, words, taka] = this.#take(this.#wasm.number(...this.#pass(text), Number(lakh))).split('\n');
+    return bangla ? { bangla, english, words, taka } : null;
+  }
+
+  /** `bangla` is empty for days before the present calendar. Null if there is no such day. */
+  date(year, month, day) {
+    const [bangla, gregorian, weekday] = this.#take(this.#wasm.date(year, month, day)).split('\n');
+    return gregorian ? { bangla, gregorian, weekday } : null;
+  }
+
+  #converted(length) {
+    const all = this.#take(length);
+    const line = all.indexOf('\n');
+    return { text: all.slice(line + 1), unknown: [...all.slice(0, line)] };
   }
 
   #context(before) {

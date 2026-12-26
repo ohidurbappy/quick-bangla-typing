@@ -165,7 +165,9 @@ pub fn transliterate(input: &str) -> String {
             }
             Consonant(text) => {
                 match (open, *key) {
-                    (Some(_), "y") => out.push_str("্য"),
+                    // No word begins with a reph: ryab is র‍্যাব.
+                    (Some("র"), "y") if out == "র" => out.push_str("\u{200D}্য"),
+                    (Some(_), "y") => out.push_str(if out.ends_with('্') { "য" } else { "্য" }),
                     // Reph is spelled "rr"; a plain r before a consonant stays whole.
                     (Some("র"), "r") => out.push('্'),
                     (Some(p), "r") if p != "র" && !matches!(p, "ম" | "ন" | "ল" | "\u{09DF}") => {
@@ -263,6 +265,8 @@ mod tests {
             ("somoy", "সময়"),
             ("Kamal", "কামাল"),
             ("ak`kar", "আককার"),
+            ("ryab", "র\u{200D}্যাব"),
+            ("surryO", "সুর্যো"),
         ] {
             assert_eq!(transliterate(r), normalize(b), "{r}");
         }

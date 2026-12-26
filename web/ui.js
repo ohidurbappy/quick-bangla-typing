@@ -34,8 +34,30 @@ export function toast(text, { name = '', label, action, sticky = false } = {}) {
     const leave = () => (box.matches(':hover, :focus-within') ? setTimeout(leave, 1000) : box.remove());
     setTimeout(leave, action ? LINGER_WITH_ACTION : LINGER);
   }
-  for (const old of byId('toasts').children) if (old.dataset.name === name) old.remove();
+  dismissToast(name);
   byId('toasts').append(box);
+}
+
+export function dismissToast(name) {
+  for (const box of byId('toasts').children) if (box.dataset.name === name) box.remove();
+}
+
+/** Copy, and say how it went. With `html`, programs such as Word take the fonts from there. */
+export async function copyText(text, html) {
+  let message = 'copied';
+  try {
+    if (html && globalThis.ClipboardItem) {
+      const blob = (content, type) => new Blob([content], { type });
+      const data = { 'text/plain': blob(text, 'text/plain'), 'text/html': blob(html, 'text/html') };
+      await navigator.clipboard.write([new ClipboardItem(data)]);
+    } else {
+      await navigator.clipboard.writeText(text);
+      if (html) message = 'copiedWithoutFont';
+    }
+  } catch {
+    message = 'copyFailed';
+  }
+  toast(t(message), { name: 'copy' });
 }
 
 export function setUpDialogs() {

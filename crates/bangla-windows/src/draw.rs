@@ -1,53 +1,22 @@
 //! Measuring and painting the popup and the tray icon. Text goes through GDI,
 //! which shapes Bangla conjuncts; shapes are drawn here, with smooth edges.
 
-use crate::composer::View;
+use crate::composer::{Item, View};
+use crate::theme::{colorref, Theme};
 use std::ptr::{null, null_mut};
+use std::sync::OnceLock;
 use windows_sys::core::w;
-use windows_sys::Win32::Foundation::{RECT, SIZE};
+use windows_sys::Win32::Foundation::{LPARAM, RECT, SIZE};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, HICON, ICONINFO};
 
-/// 0xRRGGBB, as it is in a bitmap.
-type Rgb = u32;
+/// 0xAARRGGBB, as it is in a bitmap. In a `Canvas` the colours are already
+/// multiplied with the opacity in the top byte; everywhere else they are not.
+pub type Color = u32;
 
-const GREEN: Rgb = 0x0B6B52;
-const GREY: Rgb = 0x6B7280;
-const WHITE: Rgb = 0xFFFFFF;
-
-pub struct Theme {
-    background: Rgb,
-    pub border: Rgb,
-    text: Rgb,
-    /// Completions: longer than what was typed.
-    soft: Rgb,
-    muted: Rgb,
-    accent: Rgb,
-    on_accent: Rgb,
-    hover: Rgb,
-}
-
-pub const LIGHT: Theme = Theme {
-    background: 0xFFFFFF,
-    border: 0xD3DBD7,
-    text: 0x16211C,
-    soft: 0x5F6F68,
-    muted: 0x6F7D77,
-    accent: GREEN,
-    on_accent: WHITE,
-    hover: 0xE9F2EE,
-};
-
-pub const DARK: Theme = Theme {
-    background: 0x1F2523,
-    border: 0x3B4541,
-    text: 0xEDF3F0,
-    soft: 0xA3B2AB,
-    muted: 0x8C9A94,
-    accent: 0x5CC9A7,
-    on_accent: 0x07261D,
-    hover: 0x2C3531,
-};
+const GREEN: Color = 0xFF0B_6B52;
+const GREY: Color = 0xFF6B_7280;
+const WHITE: Color = 0xFFFF_FFFF;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Panel {
@@ -72,21 +41,54 @@ pub struct Style {
 #[derive(Default)]
 pub struct Layout {
     pub size: SIZE,
+    /// The candidates are beside each other, without the header.
+    pub strip: bool,
     header: RECT,
     pub cells: Vec<RECT>,
 }
 
-const PADDING: i32 = 5;
-const HEADER: i32 = 27;
-const ROW: i32 = 33;
-const HINT_ROW: i32 = 30;
-const NUMBER: i32 = 26;
-const MARGIN: i32 = 11;
-const MIN_WIDTH: i32 = 168;
+const PADDING: i32 = 4;
+const HEADER: i32 = 31;
+const ROW: i32 = 34;
+const HINT_ROW: i32 = 32;
+const NUMBER: i32 = 32;
+/// The same in a strip, where every pixel counts.
+const STRIP_NUMBER: i32 = 24;
+const MARGIN: i32 = 12;
+/// Corners of what is inside a window.
+pub const RADIUS: i32 = 4;
+/// The picture beside the name of the mode, and the space after it.
+const BADGE: i32 = 20;
+const BADGE_GAP: i32 = 8;
+const MIN_WIDTH: i32 = 176;
 const MAX_WIDTH: i32 = 420;
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
+}
+
+pub fn installed(face: &str) -> bool {
+    unsafe extern "system" fn found(_: *const LOGFONTW, _: *const TEXTMETRICW, _: u32, found: LPARAM) -> i32 {
+        *(found as *mut bool) = true;
+        0
+    }
+    let mut font = LOGFONTW { lfCharSet: DEFAULT_CHARSET, ..Default::default() };
+    for (to, from) in font.lfFaceName.iter_mut().zip(face.encode_utf16()) {
+        *to = from;
+    }
+    let mut any = false;
+    unsafe {
+        let dc = GetDC(null_mut());
+        EnumFontFamiliesExW(dc, &font, Some(found), &raw mut any as LPARAM, 0);
+        ReleaseDC(null_mut(), dc);
+    }
+    any
+}
+
+/// The font of Windows 11, or the one before it.
+pub fn has_variable_font() -> bool {
+    static HAS: OnceLock<bool> = OnceLock::new();
+    *HAS.get_or_init(|| installed("Segoe UI Variable Text"))
 }
 
 fn font(face: *const u16, height: i32, weight: u32, quality: FONT_QUALITY) -> HFONT {
@@ -114,13 +116,14 @@ impl Style {
     pub fn new(dpi: i32) -> Style {
         let px = |n: i32| (n * dpi + 48) / 96;
         let make = |face, height, weight| font(face, px(height), weight, CLEARTYPE_QUALITY);
+        let latin = if has_variable_font() { w!("Segoe UI Variable Text") } else { w!("Segoe UI") };
         Style {
             dpi,
             dc: unsafe { CreateCompatibleDC(null_mut()) },
             word: make(w!("Nirmala UI"), 20, FW_NORMAL),
             hint: make(w!("Nirmala UI"), 17, FW_NORMAL),
-            roman: make(w!("Segoe UI"), 14, FW_SEMIBOLD),
-            number: make(w!("Segoe UI"), 12, FW_NORMAL),
+            roman: make(latin, 14, FW_NORMAL),
+            number: make(latin, 12, FW_NORMAL),
         }
     }
 
@@ -131,6 +134,26 @@ impl Style {
     /// The tallest a list of candidates gets.
     pub fn full_height(&self) -> i32 {
         self.px(2 * PADDING + HEADER + 7 * ROW)
+    }
+
+    pub fn strip_height(&self) -> i32 {
+        self.px(2 * PADDING + ROW)
+    }
+
+    /// Candidates beside each other, no wider than `limit` together.
+    pub fn strip(&self, items: &[Item], limit: i32) -> Layout {
+        let pad = self.px(PADDING);
+        let most = (limit - 2 * pad) / items.len().max(1) as i32;
+        let mut layout = Layout { strip: true, ..Default::default() };
+        let mut x = pad;
+        for item in items {
+            let width = self.px(STRIP_NUMBER) + self.width(self.word, &item.text) + self.px(MARGIN);
+            let right = x + width.min(most);
+            layout.cells.push(RECT { left: x, top: pad, right, bottom: pad + self.px(ROW) });
+            x = right;
+        }
+        layout.size = SIZE { cx: x + pad, cy: self.strip_height() };
+        layout
     }
 
     fn width(&self, font: HFONT, text: &str) -> i32 {
@@ -173,7 +196,8 @@ impl Style {
             }
             Panel::Mode { bangla } => {
                 let height = self.px(HINT_ROW);
-                let right = pad + 2 * margin + self.width(self.hint, mode_name(*bangla));
+                let badge = self.px(BADGE) + self.px(BADGE_GAP);
+                let right = pad + 2 * margin + badge + self.width(self.hint, mode_name(*bangla));
                 layout.header = RECT { left: pad, top: pad, right, bottom: pad + height };
                 layout.size = SIZE { cx: right + pad, cy: height + 2 * pad };
             }
@@ -183,46 +207,71 @@ impl Style {
     }
 
     pub fn paint(&self, panel: &Panel, layout: &Layout, theme: &Theme, border: bool, hover: Option<usize>) -> Canvas {
-        let mut canvas = Canvas::new(layout.size.cx, layout.size.cy);
         let all = RECT { left: 0, top: 0, right: layout.size.cx, bottom: layout.size.cy };
+        let mut canvas = Canvas::new(all);
+        canvas.fill(all, 0, theme.popup);
         if border {
-            canvas.fill(all, 0, theme.border);
+            canvas.outline(all, 0, 1, theme.popup_border);
         }
-        let edge = border as i32;
-        canvas.fill(inset(all, edge, edge), 0, theme.background);
-        let radius = self.px(5);
+        let radius = self.px(RADIUS);
         let margin = self.px(MARGIN);
         match panel {
             Panel::View(View::Word { roman, items, selected }) => {
-                canvas.text(self.roman, roman, inset(layout.header, margin, 0), theme.accent, DT_LEFT);
+                if !layout.strip {
+                    let header = layout.header;
+                    let line =
+                        RECT { top: header.bottom - self.px(3), bottom: header.bottom - self.px(3) + 1, ..header };
+                    canvas.text(
+                        self.roman,
+                        roman,
+                        inset(RECT { bottom: line.top, ..header }, margin, 0),
+                        theme.soft,
+                        DT_LEFT,
+                    );
+                    canvas.fill(inset(line, self.px(4), 0), 0, theme.border);
+                }
+                let number_width = self.px(if layout.strip { STRIP_NUMBER } else { NUMBER });
                 for (i, (item, cell)) in items.iter().zip(&layout.cells).enumerate() {
+                    let cell = inset(*cell, 0, self.px(1));
                     let (text, number) = if i == *selected {
-                        canvas.fill(*cell, radius, theme.accent);
-                        (theme.on_accent, theme.on_accent)
+                        canvas.fill(cell, radius, theme.chosen);
+                        // Not seen in a contrast theme, where the highlight is the accent.
+                        let pill = if layout.strip {
+                            inset(RECT { top: cell.bottom - self.px(3), ..cell }, self.px(8), 0)
+                        } else {
+                            inset(RECT { right: cell.left + self.px(3), ..cell }, 0, self.px(8))
+                        };
+                        canvas.fill(pill, self.px(3) / 2, theme.accent);
+                        (theme.on_chosen, if theme.contrast { theme.on_chosen } else { theme.soft })
                     } else {
                         if hover == Some(i) {
-                            canvas.fill(*cell, radius, theme.hover);
+                            canvas.hint(cell, radius, theme);
                         }
-                        (if item.completion { theme.soft } else { theme.text }, theme.muted)
+                        (if item.completion { theme.soft } else { theme.text }, theme.soft)
                     };
-                    let split = cell.left + self.px(NUMBER);
-                    canvas.text(self.number, &(i + 1).to_string(), RECT { right: split, ..*cell }, number, DT_CENTER);
-                    let word = RECT { left: split, right: cell.right - self.px(4), ..*cell };
+                    let split = cell.left + number_width;
+                    canvas.text(self.number, &(i + 1).to_string(), RECT { right: split, ..cell }, number, DT_CENTER);
+                    let word = RECT { left: split, right: cell.right - self.px(4), ..cell };
                     canvas.text(self.word, &item.text, word, text, DT_LEFT);
                 }
             }
             Panel::View(View::Next(words)) => {
                 for (i, (word, cell)) in words.iter().zip(&layout.cells).enumerate() {
+                    let mut color = theme.soft;
                     if hover == Some(i) {
-                        canvas.fill(*cell, radius, theme.hover);
+                        canvas.fill(*cell, radius, theme.chosen);
+                        color = theme.on_chosen;
                     }
-                    let color = if hover == Some(i) { theme.text } else { theme.soft };
                     canvas.text(self.hint, word, *cell, color, DT_CENTER);
                 }
             }
             Panel::Mode { bangla } => {
-                let color = if *bangla { theme.accent } else { theme.soft };
-                canvas.text(self.hint, mode_name(*bangla), layout.header, color, DT_CENTER);
+                let size = self.px(BADGE);
+                let left = layout.header.left + margin;
+                let top = (layout.header.top + layout.header.bottom - size) / 2;
+                canvas.picture(&mut mode_image(size, *bangla), left, top);
+                let name = RECT { left: left + size + self.px(BADGE_GAP), ..layout.header };
+                canvas.text(self.hint, mode_name(*bangla), name, theme.text, DT_LEFT);
             }
             Panel::View(View::Hidden) => {}
         }
@@ -249,28 +298,28 @@ fn mode_name(bangla: bool) -> &'static str {
     }
 }
 
-fn inset(r: RECT, x: i32, y: i32) -> RECT {
+pub fn inset(r: RECT, x: i32, y: i32) -> RECT {
     RECT { left: r.left + x, top: r.top + y, right: r.right - x, bottom: r.bottom - y }
 }
 
-/// An off-screen bitmap whose pixels can be reached directly.
+/// An off-screen picture of a part of a window. Everything that is drawn has the
+/// coordinates of the window. It starts out transparent.
 pub struct Canvas {
     pub dc: HDC,
+    area: RECT,
     bitmap: HBITMAP,
     previous: HGDIOBJ,
-    pixels: *mut Rgb,
-    width: i32,
-    height: i32,
+    pixels: *mut Color,
 }
 
 impl Canvas {
-    fn new(width: i32, height: i32) -> Canvas {
-        let (width, height) = (width.max(1), height.max(1));
+    pub fn new(area: RECT) -> Canvas {
+        let area = RECT { right: area.right.max(area.left + 1), bottom: area.bottom.max(area.top + 1), ..area };
         let header = BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: width,
+            biWidth: area.right - area.left,
             // Negative: the first row is the top one.
-            biHeight: -height,
+            biHeight: area.top - area.bottom,
             biPlanes: 1,
             biBitCount: 32,
             ..Default::default()
@@ -281,39 +330,149 @@ impl Canvas {
             let dc = CreateCompatibleDC(null_mut());
             let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut pixels, null_mut(), 0);
             let previous = SelectObject(dc, bitmap);
-            Canvas { dc, bitmap, previous, pixels: pixels.cast(), width, height }
+            SetViewportOrgEx(dc, -area.left, -area.top, null_mut());
+            Canvas { dc, area, bitmap, previous, pixels: pixels.cast() }
         }
     }
 
-    pub fn pixels(&mut self) -> &mut [Rgb] {
+    pub fn area(&self) -> RECT {
+        self.area
+    }
+
+    fn width(&self) -> i32 {
+        self.area.right - self.area.left
+    }
+
+    pub fn pixels(&mut self) -> &mut [Color] {
         if self.pixels.is_null() {
             return &mut [];
         }
         unsafe {
             // Text drawn so far may still be on its way.
             GdiFlush();
-            std::slice::from_raw_parts_mut(self.pixels, (self.width * self.height) as usize)
+            std::slice::from_raw_parts_mut(self.pixels, (self.width() * (self.area.bottom - self.area.top)) as usize)
         }
     }
 
-    fn fill(&mut self, r: RECT, radius: i32, color: Rgb) {
-        let width = self.width;
-        for (i, pixel) in self.pixels().iter_mut().enumerate() {
-            let (x, y) = (i as i32 % width, i as i32 / width);
-            *pixel = mix(*pixel, color, coverage(&r, radius, x, y));
+    /// Lay `color` over the pixels of `r`, each as much as `amount` says, 0 to 255.
+    fn cover(&mut self, r: RECT, color: Color, amount: impl Fn(i32, i32) -> u32) {
+        let (area, width) = (self.area, self.width());
+        let pixels = self.pixels();
+        if pixels.is_empty() {
+            return;
+        }
+        let opacity = color >> 24;
+        let (left, right) = (r.left.max(area.left), r.right.min(area.right));
+        if left >= right {
+            return;
+        }
+        for y in r.top.max(area.top)..r.bottom.min(area.bottom) {
+            let row = (y - area.top) as usize * width as usize;
+            let row = &mut pixels[row + (left - area.left) as usize..row + (right - area.left) as usize];
+            for (x, pixel) in (left..).zip(row) {
+                *pixel = match (amount(x, y) * opacity + 127) / 255 {
+                    0 => continue,
+                    255 => color,
+                    amount => mix(*pixel, color, amount),
+                };
+            }
         }
     }
 
-    fn text(&mut self, font: HFONT, text: &str, mut r: RECT, color: Rgb, align: DRAW_TEXT_FORMAT) {
+    pub fn fill(&mut self, r: RECT, radius: i32, color: Color) {
+        let round = radius.min((r.bottom - r.top) / 2).max(0);
+        for corners in [RECT { bottom: r.top + round, ..r }, RECT { top: r.bottom - round, ..r }] {
+            self.cover(corners, color, |x, y| coverage(&r, radius, x, y));
+        }
+        // Most of it, and in a large window that is a lot.
+        self.cover(inset(r, 0, round), color, |_, _| 255);
+    }
+
+    /// The edge of `r`, on its inside.
+    pub fn outline(&mut self, r: RECT, radius: i32, thickness: i32, color: Color) {
+        let inner = inset(r, thickness, thickness);
+        let inner_radius = (radius - thickness).max(0);
+        let round = radius.max(thickness).min((r.bottom - r.top) / 2);
+        let sides = inset(r, 0, round);
+        for part in [
+            RECT { bottom: r.top + round, ..r },
+            RECT { top: r.bottom - round, ..r },
+            RECT { right: r.left + thickness, ..sides },
+            RECT { left: r.right - thickness, ..sides },
+        ] {
+            self.cover(part, color, |x, y| {
+                coverage(&r, radius, x, y).saturating_sub(coverage(&inner, inner_radius, x, y))
+            });
+        }
+    }
+
+    /// The lower edge of `r` only, which follows the corners a little.
+    pub fn underline(&mut self, r: RECT, radius: i32, thickness: i32, color: Color) {
+        let above = RECT { top: r.top - r.bottom, bottom: r.bottom - thickness, ..r };
+        let below = RECT { top: r.bottom - radius.max(thickness), ..r };
+        self.cover(below, color, |x, y| coverage(&r, radius, x, y).saturating_sub(coverage(&above, radius, x, y)));
+    }
+
+    /// The mouse is over `r`.
+    pub fn hint(&mut self, r: RECT, radius: i32, theme: &Theme) {
+        self.fill(r, radius, theme.faint);
+        if theme.contrast {
+            self.outline(r, radius, 1, theme.chosen);
+        }
+    }
+
+    /// What is beside the round corners of `r`.
+    pub fn corners(&mut self, r: RECT, radius: i32, color: Color) {
+        self.cover(r, color, |x, y| 255 - coverage(&r, radius, x, y));
+    }
+
+    fn picture(&mut self, picture: &mut Canvas, left: i32, top: i32) {
+        let width = picture.width();
+        let from = picture.pixels();
+        let to = RECT { left, top, right: left + width, bottom: top + from.len() as i32 / width };
+        for y in to.top..to.bottom {
+            for x in to.left..to.right {
+                let color = from[((y - top) * width + x - left) as usize];
+                self.cover(RECT { left: x, top: y, right: x + 1, bottom: y + 1 }, color, |_, _| 255);
+            }
+        }
+    }
+
+    /// One line of text, in the middle of `r` from top to bottom. What is below it
+    /// must be opaque, and the window must not be see-through there.
+    pub fn text(&mut self, font: HFONT, text: &str, r: RECT, color: Color, format: DRAW_TEXT_FORMAT) {
+        self.label(font, text, r, color, format | DT_NOPREFIX);
+    }
+
+    /// `text`, but & marks the access key.
+    pub fn label(&mut self, font: HFONT, text: &str, mut r: RECT, color: Color, format: DRAW_TEXT_FORMAT) {
+        // Windows looks at the first character even if there is none.
+        if text.is_empty() {
+            return;
+        }
         let text = wide(text);
-        let [_, red, green, blue] = color.to_be_bytes();
         unsafe {
             SelectObject(self.dc, font);
             SetBkMode(self.dc, TRANSPARENT as i32);
-            SetTextColor(self.dc, u32::from_be_bytes([0, blue, green, red]));
-            let format = align | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
+            SetTextColor(self.dc, colorref(color));
+            let format = format | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS;
             DrawTextW(self.dc, text.as_ptr(), text.len() as i32, &mut r, format);
         }
+    }
+
+    /// `text` where the window may be see-through. GDI knows nothing of opacity,
+    /// so this uses what it draws as a stencil.
+    pub fn ink(&mut self, font: HFONT, text: &str, r: RECT, color: Color, format: DRAW_TEXT_FORMAT) {
+        let mut stencil = Canvas::new(r);
+        let width = stencil.width();
+        stencil.text(font, text, r, WHITE, format);
+        let stencil = stencil.pixels();
+        self.cover(r, color, |x, y| stencil[((y - r.top) * width + x - r.left) as usize] >> 8 & 0xFF);
+    }
+
+    pub fn show(&self, dc: HDC) {
+        let RECT { left, top, right, bottom } = self.area;
+        unsafe { BitBlt(dc, left, top, right - left, bottom - top, self.dc, left, top, SRCCOPY) };
     }
 }
 
@@ -344,12 +503,13 @@ fn coverage(r: &RECT, radius: i32, x: i32, y: i32) -> u32 {
     ((radius as f32 + 0.5 - distance).clamp(0.0, 1.0) * 255.0) as u32
 }
 
-fn mix(from: Rgb, to: Rgb, amount: u32) -> Rgb {
-    let channel = |shift: u32| {
-        let (a, b) = (from >> shift & 0xFF, to >> shift & 0xFF);
+/// Lay `amount` of an opaque `to` over `from`.
+fn mix(from: Color, to: Color, amount: u32) -> Color {
+    let channel = |shift: u32, b: u32| {
+        let a = from >> shift & 0xFF;
         ((a * (255 - amount) + b * amount + 127) / 255) << shift
     };
-    channel(16) | channel(8) | channel(0)
+    channel(24, 0xFF) | channel(16, to >> 16 & 0xFF) | channel(8, to >> 8 & 0xFF) | channel(0, to & 0xFF)
 }
 
 /// The tray icon: a white অ on green, or a white A on grey.
@@ -374,7 +534,7 @@ fn mode_image(size: i32, bangla: bool) -> Canvas {
     let height = if bangla { size * 12 / 16 } else { size * 13 / 16 };
     let font = font(face, height, FW_BOLD, ANTIALIASED_QUALITY);
     let room = 2 * size;
-    let mut glyph = Canvas::new(room, room);
+    let mut glyph = Canvas::new(RECT { left: 0, top: 0, right: room, bottom: room });
     glyph.text(font, letter, RECT { left: 0, top: 0, right: room, bottom: room }, WHITE, DT_CENTER);
     unsafe { DeleteObject(font) };
     let glyph = glyph.pixels().to_vec();
@@ -392,12 +552,12 @@ fn mode_image(size: i32, bangla: bool) -> Canvas {
     // Twice the centre of the ink, minus the size, is twice the offset.
     let (dx, dy) = ((extent(&ink) - size) / 2, (extent(&|y, x| ink(x, y)) - size) / 2);
 
-    let mut icon = Canvas::new(size, size);
     let square = RECT { left: 0, top: 0, right: size, bottom: size };
+    let mut icon = Canvas::new(square);
     for (i, pixel) in icon.pixels().iter_mut().enumerate() {
         let (x, y) = (i as i32 % size, i as i32 / size);
         let opacity = coverage(&square, size / 5, x, y);
-        *pixel = opacity << 24 | mix(color, WHITE, ink(x + dx, y + dy));
+        *pixel = opacity << 24 | mix(color, WHITE, ink(x + dx, y + dy)) & 0xFF_FFFF;
     }
     icon
 }
@@ -405,7 +565,6 @@ fn mode_image(size: i32, bangla: bool) -> Canvas {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::composer::Item;
 
     const NONE: SIZE = SIZE { cx: 0, cy: 0 };
 
@@ -433,6 +592,19 @@ mod tests {
     }
 
     #[test]
+    fn a_strip_is_one_row_and_keeps_its_limit() {
+        let style = Style::new(144);
+        let items = |text: &str| vec![Item { text: text.into(), completion: false }; 7];
+        for (text, limit) in [("আমি", 2000), ("আন্তর্জাতিকতাবাদ", 900)] {
+            let layout = style.strip(&items(text), limit);
+            assert_eq!(layout.cells.len(), 7);
+            assert!(layout.size.cx <= limit && layout.size.cy == style.strip_height());
+            assert!(layout.cells.windows(2).all(|c| c[0].right == c[1].left && c[0].top == c[1].top));
+            assert!(layout.cells.iter().all(|c| c.right <= layout.size.cx && c.bottom <= layout.size.cy));
+        }
+    }
+
+    #[test]
     fn never_shrinks_and_never_sprawls() {
         let style = Style::new(96);
         let big = style.layout(&word(&["আন্তর্জাতিকতাবাদ"; 7]), NONE).size;
@@ -446,14 +618,65 @@ mod tests {
         let style = Style::new(96);
         let panel = word(&["আমি", "আমির"]);
         let layout = style.layout(&panel, NONE);
-        let mut canvas = style.paint(&panel, &layout, &LIGHT, true, None);
-        let width = layout.size.cx;
+        for theme in [Theme::new(false, 0xFF00_67C0), Theme::new(true, 0xFF4C_C2FF)] {
+            let mut canvas = style.paint(&panel, &layout, &theme, true, None);
+            let width = layout.size.cx;
+            let pixels = canvas.pixels();
+            let at = |x: i32, y: i32| pixels[(y * width + x) as usize] | 0xFF00_0000;
+            let chosen = layout.cells[0];
+            let middle = (chosen.top + chosen.bottom) / 2;
+            assert_eq!(at(0, 0), theme.popup_border);
+            assert_eq!(at(2, 2), theme.popup);
+            assert_eq!(at(chosen.left + 1, middle), theme.accent);
+            assert_eq!(at(chosen.right - 3, middle), mix(theme.popup, theme.chosen, theme.chosen >> 24));
+            assert_eq!(at(chosen.right - 3, middle + ROW), theme.popup);
+        }
+    }
+
+    #[test]
+    fn a_canvas_is_a_part_of_the_window() {
+        let red = 0xFFFF_0000;
+        let mut canvas = Canvas::new(RECT { left: 10, top: 20, right: 14, bottom: 23 });
+        canvas.fill(RECT { left: 0, top: 21, right: 12, bottom: 99 }, 0, red);
+        canvas.fill(RECT { left: 50, top: 50, right: 60, bottom: 60 }, 0, red);
+        assert_eq!(canvas.pixels(), [0, 0, 0, 0, red, red, 0, 0, red, red, 0, 0]);
+        // Half of white on nothing is half a pixel, not a grey one.
+        let mut canvas = Canvas::new(RECT { left: 0, top: 0, right: 1, bottom: 1 });
+        canvas.fill(RECT { left: 0, top: 0, right: 1, bottom: 1 }, 0, 0x80FF_FFFF);
+        assert_eq!(canvas.pixels(), [0x8080_8080]);
+    }
+
+    /// The short cuts change nothing.
+    #[test]
+    fn edges_are_where_they_should_be() {
+        let all = RECT { left: 0, top: 0, right: 40, bottom: 30 };
+        for (r, radius) in [(inset(all, 3, 4), 4), (inset(all, 2, 14), 5), (all, 8), (inset(all, 5, 5), 0)] {
+            let at = |i: usize| (i as i32 % 40, i as i32 / 40);
+            let mut filled = Canvas::new(all);
+            filled.fill(r, radius, WHITE);
+            for (i, pixel) in filled.pixels().iter().enumerate() {
+                assert_eq!(pixel >> 24, coverage(&r, radius, at(i).0, at(i).1), "{:?} of {radius}", at(i));
+            }
+            let mut line = Canvas::new(all);
+            line.outline(r, radius, 1, WHITE);
+            let inner = inset(r, 1, 1);
+            for (i, pixel) in line.pixels().iter().enumerate() {
+                let (x, y) = at(i);
+                let wanted = coverage(&r, radius, x, y).saturating_sub(coverage(&inner, (radius - 1).max(0), x, y));
+                assert_eq!(pixel >> 24, wanted, "{x} {y} of {radius}");
+            }
+        }
+    }
+
+    #[test]
+    fn ink_has_opacity() {
+        let r = RECT { left: 5, top: 5, right: 45, bottom: 35 };
+        let style = Style::new(96);
+        let mut canvas = Canvas::new(r);
+        canvas.ink(style.word, "ক", r, 0xFF10_2030, DT_CENTER);
         let pixels = canvas.pixels();
-        let at = |x: i32, y: i32| pixels[(y * width + x) as usize] & 0xFF_FFFF;
-        let chosen = layout.cells[0];
-        assert_eq!(at(0, 0), LIGHT.border);
-        assert_eq!(at(2, 2), LIGHT.background);
-        assert_eq!(at(chosen.right - 3, (chosen.top + chosen.bottom) / 2), LIGHT.accent);
+        assert!(pixels.contains(&0xFF10_2030) && pixels[0] == 0);
+        assert!(pixels.iter().all(|p| p & 0xFF <= p >> 24), "more colour than there is opacity");
     }
 
     #[test]

@@ -8,6 +8,8 @@
 //! The inherent vowel is never written, so it is not a unit; the decoder
 //! accounts for it when it leaves a consonant (see `decoder`).
 
+use crate::text::is_bangla;
+
 /// Unit texts. The index is the unit id, and is part of the model file format:
 /// changing this table requires regenerating the model.
 pub const UNITS: &[&str] = &[
@@ -88,6 +90,7 @@ pub const UNITS: &[&str] = &[
 ];
 
 pub const UNIT_COUNT: usize = UNITS.len();
+pub const YA_PHALA: u8 = 58;
 pub const HASANTA: u8 = 61;
 const FIRST_SIGN: u8 = 11;
 const FIRST_CONSONANT: u8 = 21;
@@ -117,11 +120,15 @@ pub fn is_vowel_final(u: u8) -> bool {
 
 /// Put text in the form the model uses: single-codepoint ড় ঢ় য় ো ৌ, and no
 /// stray joiners. ZWJ survives only where it is meaningful, before ya-phala.
+///
+/// It is also put there if ZWNJ stood in for it, an older habit, or if র্য
+/// begins a word, where the reph that this spells without a joiner cannot be.
 pub fn normalize(s: &str) -> String {
     let mut out: Vec<char> = Vec::with_capacity(s.len() / 3 + 1);
-    let mut chars = s.chars().peekable();
+    let mut chars = s.chars();
     while let Some(c) = chars.next() {
         let last = out.last().copied();
+        let next_is = |want: &str| chars.as_str().starts_with(want);
         match (last, c) {
             (Some('ড'), '\u{09BC}') => *out.last_mut().unwrap() = '\u{09DC}',
             (Some('ঢ'), '\u{09BC}') => *out.last_mut().unwrap() = '\u{09DD}',
@@ -129,11 +136,18 @@ pub fn normalize(s: &str) -> String {
             (Some('ব'), '\u{09BC}') => *out.last_mut().unwrap() = 'র',
             (Some('ে'), 'া') => *out.last_mut().unwrap() = 'ো',
             (Some('ে'), '\u{09D7}') => *out.last_mut().unwrap() = 'ৌ',
+            (Some('র'), '\u{200C}') if next_is("্য") && !next_is("্য\u{09BC}") => out.push('\u{200D}'),
             (_, '\u{200C}') | (_, '\u{FEFF}') => {}
             (_, '\u{200D}') => {
-                if last == Some('র') && chars.peek() == Some(&'্') {
+                if last == Some('র') && next_is("্") {
                     out.push(c);
                 }
+            }
+            (Some('র'), '্') if next_is("য") && !next_is("য\u{09BC}") => {
+                if !out[..out.len() - 1].last().is_some_and(|&c| is_bangla(c)) {
+                    out.push('\u{200D}');
+                }
+                out.push(c);
             }
             _ => out.push(c),
         }
@@ -141,9 +155,17 @@ pub fn normalize(s: &str) -> String {
     out.into_iter().collect()
 }
 
+/// No word can: a reph is an r that closes the syllable before it.
+pub fn starts_with_reph(word: &str) -> bool {
+    word.starts_with("র্")
+}
+
 /// Split a normalised Bangla word into units; `None` if it contains anything
 /// that is not Bangla or is not a well-formed word.
 pub fn tokenize(word: &str) -> Option<Vec<u8>> {
+    if starts_with_reph(word) {
+        return None;
+    }
     let mut out = Vec::with_capacity(word.len() / 3);
     let mut rest = word;
     while !rest.is_empty() {
@@ -194,8 +216,25 @@ mod tests {
     }
 
     #[test]
+    fn tells_ya_phala_from_reph() {
+        // With ZWNJ for ZWJ, and at the start of a word with nothing at all.
+        for s in ["র\u{200C}্যাব", "র্যাব", "র\u{200D}্যাব", "ব\u{09BC}্যাব"] {
+            assert_eq!(normalize(s), "র\u{200D}্যাব");
+            assert_eq!(normalize(&format!("এ,{s} ৫{s}")), "এ,র\u{200D}্যাব ৫র\u{200D}্যাব");
+        }
+        assert_eq!(normalize("ইন্টার\u{200C}্যাক্ট"), "ইন্টার\u{200D}্যাক্ট");
+        // A reph where one can be, another letter, and a conjunct without joiner.
+        for s in ["সূর্য", "কার্যালয়", "আর্ট", "গ্র্যান্ড", "র্ক"]
+        {
+            assert_eq!(normalize(s), s.replace("য\u{09BC}", "\u{09DF}"));
+        }
+        assert_eq!(normalize("র্য\u{09BC}"), "র্\u{09DF}");
+        assert_eq!(normalize("র\u{200C}্ক"), "র্ক");
+    }
+
+    #[test]
     fn rejects_malformed() {
-        for w in ["", "ািক", "abc", "কাা", "আি", "ং"] {
+        for w in ["", "ািক", "abc", "কাা", "আি", "ং", "র্ক", "র্যাব"] {
             assert!(tokenize(w).is_none(), "{w}");
         }
     }

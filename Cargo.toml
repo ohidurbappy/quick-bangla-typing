@@ -3,9 +3,10 @@ resolver = "2"
 members = ["crates/bangla-core", "crates/bangla-ffi", "crates/bangla-wasm", "crates/bangla-windows", "tools/modelgen", "tools/xtask"]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 license = "MIT"
+authors = ["Cubicbits"]
 repository = "https://github.com/ohidurbappy/bangla-keyboard"
 
 [profile.release]

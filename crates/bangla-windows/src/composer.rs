@@ -1,5 +1,8 @@
 //! Turns key presses into Bangla. No Win32 here: a key goes in, and what to do
 //! about it comes out.
+//!
+//! The letters of a word are in the text from the moment they are typed, and
+//! `roman` is what was put there. The word that is chosen replaces them.
 
 use bangla_core::rules::{is_dots, punctuation};
 use bangla_core::text::is_bangla;
@@ -15,6 +18,12 @@ const MAX_BEFORE: usize = 80;
 /// Stands for text we did not see. The engine takes an empty string for the
 /// start of a sentence, and a foreign word for no information.
 const UNKNOWN: &str = "x ";
+
+/// Written before anything is deleted. Address bars and search boxes complete
+/// what is typed and leave the rest selected, so the first Backspace would only
+/// remove that. This letter overwrites it. A letter, because whatever took the
+/// others takes this one too, and it ends no word that an app might correct.
+const OVERWRITE: &str = "q";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -88,7 +97,8 @@ pub struct Item {
 pub struct Composer {
     on: bool,
     pub learning: bool,
-    /// The word being typed. Empty when there is none.
+    /// The word being typed, as it stands left of the caret. Empty when there is
+    /// none.
     roman: String,
     /// Suggestions for `roman`, once somebody needed them.
     list: Option<Vec<Suggestion>>,
@@ -141,6 +151,10 @@ impl Composer {
     /// Whether moving the caret with the mouse would matter.
     pub fn has_context(&self) -> bool {
         self.protected || self.predicting || !self.roman.is_empty() || self.before.len() > UNKNOWN.len()
+    }
+
+    pub fn is_composing(&self) -> bool {
+        !self.roman.is_empty()
     }
 
     pub fn view(&mut self, engine: &Engine) -> View {
@@ -223,10 +237,7 @@ impl Composer {
     /// A key while no word is being typed.
     fn idle_key(&mut self, key: Key) -> Reaction {
         match key {
-            Key::Char(c) if Engine::is_word_char(c) => {
-                self.edit(|roman| roman.push(c));
-                Reaction { swallow: true, ..Default::default() }
-            }
+            Key::Char(c) if Engine::is_word_char(c) => Reaction { swallow: true, ..self.add(c) },
             Key::Char(c) if is_dots(self.last_char(), c) => {
                 self.before.pop();
                 self.remember("..");
@@ -247,17 +258,13 @@ impl Composer {
     /// A key while a word is being typed.
     fn word_key(&mut self, key: Key, engine: &mut Engine) -> Reaction {
         let mut reaction = match key {
-            Key::Char(c) if Engine::is_word_char(c) => {
-                if self.roman.len() < MAX_ROMAN {
-                    self.edit(|roman| roman.push(c));
-                }
-                Reaction::default()
-            }
+            Key::Char(c) if Engine::is_word_char(c) => self.add(c),
             Key::Backspace => {
+                let old = self.roman.clone();
                 self.edit(|roman| {
                     roman.pop();
                 });
-                Reaction::default()
+                Reaction { send: replace(&old, &self.roman), ..Default::default() }
             }
             Key::Up | Key::Down => {
                 let n = self.candidates(engine).len();
@@ -266,7 +273,10 @@ impl Composer {
                 Reaction::default()
             }
             Key::Tab => self.commit(engine),
-            Key::Escape => self.release(),
+            Key::Escape => {
+                self.release();
+                Reaction::default()
+            }
             Key::Char(c) => match c.to_digit(10).map(|d| d as usize) {
                 Some(d) if (1..=self.candidates(engine).len()).contains(&d) => {
                     self.selected = d - 1;
@@ -350,14 +360,20 @@ impl Composer {
         reaction
     }
 
-    /// The caret went somewhere unknown. A word being typed is dropped: there
-    /// is no telling where it would end up.
+    /// The caret went somewhere unknown. The letters of a word being typed stay
+    /// as they are: there is no telling what a Backspace would delete now.
     pub fn reset(&mut self) {
         self.edit(String::clear);
         self.predicting = false;
         self.protected = false;
         self.before.truncate(UNKNOWN.len());
         self.epoch += 1;
+    }
+
+    /// The app took the letters to another field, which it opened for them.
+    pub fn follow(&mut self) {
+        self.epoch += 1;
+        self.version += 1;
     }
 
     /// Whatever is held down now will be released where we cannot see it.
@@ -367,12 +383,10 @@ impl Composer {
         self.reset();
     }
 
-    /// The caret is in a password field: hand over the letters and stay out.
-    pub fn protect(&mut self) -> Reaction {
-        let reaction = self.release();
+    /// The caret is in a password field: stay out. It has the letters already.
+    pub fn protect(&mut self) {
         self.reset();
         self.protected = true;
-        reaction
     }
 
     /// Forget the predictions if they are still up.
@@ -383,7 +397,17 @@ impl Composer {
         }
     }
 
-    /// Write the highlighted candidate, if a word is being typed.
+    /// Another letter of the word, for the text too.
+    fn add(&mut self, c: char) -> Reaction {
+        if self.roman.len() >= MAX_ROMAN {
+            return Reaction::default();
+        }
+        self.edit(|roman| roman.push(c));
+        Reaction { send: vec![Out::Text(c.into())], ..Default::default() }
+    }
+
+    /// Put the highlighted candidate in the place of the letters, if a word is
+    /// being typed.
     fn commit(&mut self, engine: &mut Engine) -> Reaction {
         self.stop_predicting();
         if self.roman.is_empty() {
@@ -394,20 +418,17 @@ impl Composer {
         if self.learning {
             engine.learn(&self.before, &self.roman, &word);
         }
+        let send = replace(&self.roman, &word);
         self.edit(String::clear);
         self.remember(&word);
-        Reaction { swallow: false, send: vec![Out::Text(word)], learned: self.learning }
+        Reaction { swallow: false, send, learned: self.learning }
     }
 
-    /// Write the roman letters as they are.
-    fn release(&mut self) -> Reaction {
-        if self.roman.is_empty() {
-            return Reaction::default();
-        }
+    /// Leave the roman letters as they are.
+    fn release(&mut self) {
         let roman = std::mem::take(&mut self.roman);
         self.edit(String::clear);
         self.remember(&roman);
-        Reaction { swallow: false, send: vec![Out::Text(roman)], learned: false }
     }
 
     fn edit(&mut self, change: impl FnOnce(&mut String)) {
@@ -438,6 +459,20 @@ impl Composer {
             self.before = format!("{UNKNOWN}{tail}");
         }
     }
+}
+
+/// What turns `old`, left of the caret, into `new`.
+fn replace(old: &str, new: &str) -> Vec<Out> {
+    let same: usize = old.chars().zip(new.chars()).take_while(|(a, b)| a == b).map(|(c, _)| c.len_utf8()).sum();
+    let mut send = Vec::new();
+    if same < old.len() {
+        send.push(Out::Text(OVERWRITE.into()));
+        send.extend(old[same..].chars().chain(OVERWRITE.chars()).map(|_| Out::Backspace));
+    }
+    if same < new.len() {
+        send.push(Out::Text(new[same..].into()));
+    }
+    send
 }
 
 #[cfg(test)]

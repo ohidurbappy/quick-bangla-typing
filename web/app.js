@@ -3,12 +3,14 @@
 import { Bangla } from './bangla.js';
 import { CaretMirror } from './caret.js';
 import { Composer } from './composer.js';
+import { countCharacters, countWords } from './count.js';
 import { Drafts, newId, titleOf } from './drafts.js';
+import { setUpTools } from './editor-tools.js';
 import { fillHelp } from './help.js';
 import { ago, defaultLanguage, number, t, translate } from './i18n.js';
 import { icon, Picker } from './picker.js';
 import * as store from './store.js';
-import { confirm, saveFile, setUpDialogs, toast } from './ui.js';
+import { confirm, copyText, dismissToast, saveFile, setUpDialogs, toast } from './ui.js';
 import { keepUpToDate } from './updates.js';
 
 const byId = id => document.getElementById(id);
@@ -59,6 +61,7 @@ const picker = new Picker(byId('picker'), docked, {
 });
 const composer = new Composer(byId('area'), engine, {
   changed() {
+    dismissToast('tool'); // its Undo would now take back something else
     dirty = true;
     saveSoon();
     countSoon();
@@ -139,11 +142,9 @@ for (const part of [byId('foot'), byId('bar')]) {
 
 const countSoon = soon(() => {
   const text = composer.area.value;
-  const words = text.match(/\S*[\p{L}\p{N}]\S*/gu)?.length ?? 0;
-  const characters = text.replace(/[\uDC00-\uDFFF\n]/g, '').length;
   byId('count').replaceChildren(
-    Object.assign(document.createElement('span'), { textContent: t('words', { n: words }) }),
-    Object.assign(document.createElement('span'), { textContent: t('characters', { n: characters }) }),
+    Object.assign(document.createElement('span'), { textContent: t('words', { n: countWords(text) }) }),
+    Object.assign(document.createElement('span'), { textContent: t('characters', { n: countCharacters(text) }) }),
   );
 }, 150);
 
@@ -160,7 +161,15 @@ function showStatus() {
   app.classList.toggle('busy', Boolean(loading ?? problem));
 }
 
-async function loadEngine() {
+/** Resolves when the engine works or has failed. */
+let settled;
+
+function loadEngine() {
+  settled = startEngine();
+  return settled;
+}
+
+async function startEngine() {
   loadFailed = false;
   loading = t('loading');
   showStatus();
@@ -200,6 +209,7 @@ function open(id) {
   current = id;
   savedText = drafts.readFresh(id)?.text ?? '';
   composer.load(draft);
+  dismissToast('tool');
   revealCaret();
   dirty = false;
   rememberCurrent();
@@ -270,6 +280,7 @@ store.onForeignChange((key, value) => {
     savedText = draft?.text ?? '';
     if (draft && draft.text !== composer.area.value) {
       composer.adopt(draft.text, draft.words);
+      dismissToast('tool'); // its Undo belongs to the old textarea
       dirty = false;
       countSoon();
     }
@@ -392,15 +403,9 @@ function finishedText() {
   return null;
 }
 
-byId('copy').addEventListener('click', async () => {
+byId('copy').addEventListener('click', () => {
   const text = finishedText();
-  if (text === null) return;
-  try {
-    await navigator.clipboard.writeText(text);
-    toast(t('copied'), { name: 'copy' });
-  } catch {
-    toast(t('copyFailed'), { name: 'copy' });
-  }
+  if (text !== null) copyText(text);
 });
 
 byId('share').hidden = !navigator.share;
@@ -414,6 +419,17 @@ byId('download').addEventListener('click', () => {
   if (text === null) return;
   const name = titleOf(text).slice(0, 40).replace(/[\\/:*?"<>|\p{Cc}]/gu, ' ').trim() || 'bangla';
   saveFile(`${name}.txt`, text, 'text/plain;charset=utf-8');
+});
+
+// ---- tools ----
+
+setUpTools({
+  composer,
+  engine,
+  touch,
+  settled: () => settled,
+  retry: loadEngine,
+  reveal: revealCaret,
 });
 
 // ---- backup ----

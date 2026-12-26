@@ -6,7 +6,10 @@
 //! over pointer and length; the callee frees it. Functions that return text
 //! return its length and leave it at `result()` until the next call.
 
-use bangla_core::{rules, Engine, Kind};
+use bangla_core::bijoy::{self, Converted, Fonts};
+use bangla_core::clean::{self, Why};
+use bangla_core::numbers::{self, Lakh, Number};
+use bangla_core::{calendar, rules, Engine, Kind};
 use std::cell::RefCell;
 
 thread_local! {
@@ -140,4 +143,96 @@ pub unsafe extern "C" fn transliterate(ptr: *mut u8, len: usize) -> usize {
 pub extern "C" fn punctuation(prev: u32, c: u32) -> u32 {
     let prev = char::from_u32(prev).filter(|&p| p != '\0');
     char::from_u32(c).map_or(c, |c| rules::punctuation(prev, c) as u32)
+}
+
+// ---- tools for finished text; all but `convert_part` work without a model ----
+
+/// `convert` for part of a text that was not typed with this keyboard in mind: `!`
+/// if there was a word to convert or `?` if not, then the result.
+#[no_mangle]
+pub unsafe extern "C" fn convert_part(ptr: *mut u8, len: usize) -> usize {
+    let text = take_text(ptr, len);
+    let (text, changed) = with(|e| e.convert_part(&text));
+    give(format!("{}{text}", if changed { '!' } else { '?' }))
+}
+
+/// A line of the characters that could not be converted, then the text.
+fn give_converted(Converted { text, unknown }: Converted) -> usize {
+    // The line ends the list, so a line break cannot be in it.
+    let unknown: String = unknown.into_iter().filter(|c| !matches!(c, '\n' | '\r')).collect();
+    give(format!("{unknown}\n{text}"))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bijoy_to_unicode(ptr: *mut u8, len: usize) -> usize {
+    give_converted(bijoy::to_unicode(&take_text(ptr, len)))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn unicode_to_bijoy(ptr: *mut u8, len: usize, older: u32) -> usize {
+    let fonts = if older != 0 { Fonts::Older } else { Fonts::Newer };
+    give_converted(bijoy::from_unicode(&take_text(ptr, len), fonts))
+}
+
+/// What to clean up, one change per line: a letter for the reason, `!` if it is
+/// sure or `?` if not, then start and length in UTF-16 units and the
+/// replacement, separated by tabs.
+#[no_mangle]
+pub unsafe extern "C" fn find_flaws(ptr: *mut u8, len: usize) -> usize {
+    let text = take_text(ptr, len);
+    let known = |w: &str| with(|e| e.knows(w));
+    let mut lines = String::new();
+    let (mut at, mut units) = (0, 0);
+    let mut advance = |to: usize| {
+        units += text[at..to].encode_utf16().count();
+        at = to;
+        units
+    };
+    for edit in clean::find(&text, &known) {
+        let why = match edit.why {
+            Why::Letter => 'l',
+            Why::Invisible => 'i',
+            Why::Sign => 's',
+            Why::KhandaTa => 't',
+            Why::Visarga => 'v',
+            Why::Danda => 'd',
+        };
+        let sure = if edit.sure { '!' } else { '?' };
+        let start = advance(edit.start);
+        let length = advance(edit.end) - start;
+        lines += &format!("{why}{sure}{start}\t{length}\t{}\n", edit.to);
+    }
+    give(lines)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn digits(ptr: *mut u8, len: usize, bangla: u32) -> usize {
+    let text = take_text(ptr, len);
+    give(if bangla != 0 { numbers::bangla_digits(&text) } else { numbers::english_digits(&text) })
+}
+
+/// Four lines: the number with commas in Bangla and in English digits, in
+/// words, and as an amount of money. A line is empty if there is no such form,
+/// and everything is if this is not a number.
+#[no_mangle]
+pub unsafe extern "C" fn number(ptr: *mut u8, len: usize, lakh: u32) -> usize {
+    let lakh = if lakh != 0 { Lakh::Lakh } else { Lakh::Lokkho };
+    let Some(n) = Number::parse(&take_text(ptr, len)) else { return give(String::new()) };
+    let grouped = n.grouped();
+    let words = n.words(lakh).unwrap_or_default();
+    let taka = n.taka(lakh).unwrap_or_default();
+    give(format!("{}\n{grouped}\n{words}\n{taka}", numbers::bangla_digits(&grouped)))
+}
+
+/// Three lines: the Bangla date (empty if it is too early for the present
+/// calendar), the Gregorian one, and the weekday. Empty if there is no such day.
+#[no_mangle]
+pub extern "C" fn date(year: i32, month: u32, day: u32) -> usize {
+    let (Some(gregorian), Some(weekday)) =
+        (calendar::gregorian_text(year, month, day), calendar::weekday(year, month, day))
+    else {
+        return give(String::new());
+    };
+    let bangla = calendar::bangla_date(year, month, day).map(|d| d.to_string()).unwrap_or_default();
+    give(format!("{bangla}\n{gregorian}\n{weekday}"))
 }

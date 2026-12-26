@@ -9,7 +9,7 @@ export async function keepUpToDate(offer) {
   if (!worker) return;
   let registration;
   try {
-    registration = await worker.register('sw.js', { updateViaCache: 'none' });
+    registration = await worker.register(new URL('../sw.js', import.meta.url), { updateViaCache: 'none' });
   } catch {
     return; // private mode or an unusual host: the app works, just not offline
   }

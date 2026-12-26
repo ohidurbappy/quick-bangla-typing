@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>Bangla Keyboard</title>
+<title data-t="name">Bangla Keyboard</title>
 <meta name="description" content="Type Bangla with English letters. Works offline, keeps everything on your device.">
-<meta name="author" content="Ohidur Rahman Bappy">
+<meta name="author" content="Cubicbits">
 <meta name="theme-color" content="#fbfaf7">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/icon-32.png">
@@ -26,6 +26,7 @@
   <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 19.5h15"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 8h9.5M18.5 8H20M4 16h1.5M10.5 16H20"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></symbol>
+  <symbol id="i-tools" viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="11.5" rx="2"/><path d="M8.5 8V6A1.5 1.5 0 0 1 10 4.5h4A1.5 1.5 0 0 1 15.5 6v2M3.5 13h5.5M15 13h5.5M9 11.5h6v3H9z"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.6a2.4 2.4 0 0 1 4.7.700c0 1.6-2.4 2-2.4 3.4M12 16.4v.1"/></symbol>
   <symbol id="i-delete" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10.2 11v5M13.8 11v5"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
@@ -50,6 +51,19 @@
     <h1 class="brand"><span class="brand-mark" lang="bn" aria-hidden="true">অ</span><span data-t="name">Bangla Keyboard</span></h1>
     <div class="tools">
       <button class="text-button install" data-t="install" hidden>Install</button>
+      <div class="menu-place">
+        <button class="text-button quiet" id="tools-open" aria-haspopup="menu" aria-expanded="false" aria-controls="tools-menu" data-label="tools"><svg><use href="#i-tools"/></svg><span data-t="tools">Tools</span></button>
+        <div class="menu" id="tools-menu" role="menu" data-label="tools" hidden>
+          <button role="menuitem" tabindex="-1" data-tool="banglish"><span data-t="banglish"></span></button>
+          <button role="menuitem" tabindex="-1" data-tool="fix"><span data-t="fix"></span></button>
+          <hr>
+          <button role="menuitem" tabindex="-1" data-tool="date"><span data-t="insertDate"></span><small id="menu-date" lang="bn"></small></button>
+          <button role="menuitem" tabindex="-1" data-tool="dates"><span data-t="insertDates"></span><small id="menu-dates" lang="bn"></small></button>
+          <hr>
+          <a role="menuitem" tabindex="-1" href="web/tools.html"><span data-t="moreTools"></span></a>
+          <button role="menuitem" tabindex="-1" data-tool="download" class="narrow-only"><span data-t="download"></span></button>
+        </div>
+      </div>
       <button class="icon-button" id="share" data-label="share" hidden><svg><use href="#i-share"/></svg></button>
       <button class="icon-button" id="download" data-label="download"><svg><use href="#i-download"/></svg></button>
       <button class="icon-button" id="settings-open" data-label="settings"><svg><use href="#i-settings"/></svg></button>
@@ -149,6 +163,40 @@
     <div class="letters" id="letters"></div>
     <p class="about"><span data-t="helpPrivacy"></span> <a href="https://github.com/ohidurbappy/bangla-keyboard" target="_blank" rel="noopener" data-t="source">Source code</a></p>
   </div>
+</dialog>
+
+<dialog id="banglish" class="wide tool" aria-labelledby="banglish-title">
+  <header class="dialog-head">
+    <h2 id="banglish-title" data-t="banglish"></h2>
+    <button class="icon-button" data-close data-label="close"><svg><use href="#i-close"/></svg></button>
+  </header>
+  <div class="dialog-body" tabindex="-1">
+    <p class="note"><b class="where"></b> <span data-t="banglishNote"></span></p>
+    <ul class="changes compare"></ul>
+  </div>
+  <footer class="dialog-foot">
+    <p class="tool-status" role="status"></p>
+    <button class="text-button again" data-t="retry" hidden></button>
+    <button class="text-button leave" data-close></button>
+    <button class="text-button primary apply" data-t="replace" hidden></button>
+  </footer>
+</dialog>
+
+<dialog id="fix" class="wide tool" aria-labelledby="fix-title">
+  <header class="dialog-head">
+    <h2 id="fix-title" data-t="fix"></h2>
+    <button class="icon-button" data-close data-label="close"><svg><use href="#i-close"/></svg></button>
+  </header>
+  <div class="dialog-body" tabindex="-1">
+    <p class="note"><b class="where"></b> <span data-t="fixIntro"></span></p>
+    <div class="changes flaws"></div>
+  </div>
+  <footer class="dialog-foot">
+    <p class="tool-status" role="status"></p>
+    <button class="text-button again" data-t="retry" hidden></button>
+    <button class="text-button leave" data-close></button>
+    <button class="text-button primary apply" hidden></button>
+  </footer>
 </dialog>
 
 <dialog id="confirm" class="small" aria-labelledby="confirm-text">

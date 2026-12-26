@@ -6,14 +6,21 @@
 //! by the user's own habits (`user`). `rules` is the deterministic fallback
 //! that can write anything.
 //!
+//! `bijoy`, `clean`, `numbers` and `calendar` are tools for text that is
+//! already written, and need no model.
+//!
 //! No dependencies, no I/O, no unsafe: it builds wherever `std` does,
 //! including `wasm32-unknown-unknown`.
 #![forbid(unsafe_code)]
 
+pub mod bijoy;
+pub mod calendar;
 pub mod channel;
+pub mod clean;
 mod decoder;
 mod engine;
 pub mod model;
+pub mod numbers;
 pub mod rules;
 pub mod text;
 pub mod trie;

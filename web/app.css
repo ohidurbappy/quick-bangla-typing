@@ -122,6 +122,7 @@ kbd {
 
 .bar {
   grid-area: bar;
+  container: bar / inline-size; /* the drafts beside it leave it less than the window has */
 }
 
 .brand {
@@ -207,9 +208,88 @@ kbd {
   color: var(--danger);
 }
 
+.quiet {
+  color: var(--quiet);
+}
+
+.quiet:hover {
+  color: var(--ink);
+}
+
 :disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+@container bar (max-width: 47rem) {
+  .menu-place .text-button {
+    width: 2.25rem;
+    padding: 0;
+  }
+
+  .menu-place .text-button svg {
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+
+  .menu-place .text-button span {
+    display: none;
+  }
+}
+
+@container bar (max-width: 36rem) {
+  .brand > :last-child {
+    display: none;
+  }
+}
+
+/* ---- menu ---- */
+
+.menu-place {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  width: max-content;
+  max-width: min(21rem, 100vw - 0.75rem);
+  padding: 0.3125rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.menu [role="menuitem"] {
+  display: block;
+  width: 100%;
+  padding: 0.4375rem 0.75rem;
+  border-radius: 6px;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+}
+
+.menu [role="menuitem"]:is(:hover, :focus-visible) {
+  outline: none;
+  background: var(--hover);
+}
+
+.menu hr {
+  margin: 0.3125rem 0.75rem;
+}
+
+.menu small {
+  display: block;
+  color: var(--quiet);
+  font: 0.8125rem/1.6 var(--bangla);
+}
+
+.menu .narrow-only {
+  display: none;
 }
 
 /* ---- writing surface ---- */
@@ -739,6 +819,149 @@ input[type="range"] {
   translate: 1rem;
 }
 
+/* ---- tools: what would change ---- */
+
+.note {
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+
+.problem {
+  color: var(--danger);
+}
+
+dialog.tool {
+  width: min(52rem, 100vw - 1.5rem);
+}
+
+.tool .dialog-body {
+  flex: 1;
+  padding-top: 0.25rem; /* Bangla letters reach above the line */
+  outline: none;
+  overscroll-behavior: contain;
+}
+
+.tool .note b {
+  color: var(--ink);
+}
+
+.dialog-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 3.75rem;
+  padding: 0.5rem 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.tool-status {
+  flex: 1;
+  min-width: 0;
+}
+
+.tool :is(del, ins) {
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.tool del {
+  color: var(--quiet);
+}
+
+.compare {
+  list-style: none;
+}
+
+.compare li {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem 1.25rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+  /* A long text has thousands of these. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3rem;
+}
+
+.compare li:first-child {
+  margin-top: 0.75rem;
+}
+
+.compare ins {
+  font: 1.0625rem/1.7 var(--bangla);
+}
+
+.flaws h3 {
+  margin: 1.25rem 0 0.375rem;
+}
+
+.flaw {
+  margin-bottom: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.flaw label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.375rem 0.75rem;
+  cursor: pointer;
+}
+
+.flaw input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  translate: 0 0.125rem;
+  accent-color: var(--accent);
+}
+
+.flaw .flaw-head {
+  padding-block: 0.625rem;
+}
+
+.flaw-title,
+.change {
+  flex: 1;
+  min-width: 0;
+}
+
+.flaw-title b {
+  font-weight: 600;
+}
+
+.flaw small {
+  display: block;
+  color: var(--quiet);
+  font-size: 0.8125rem;
+}
+
+.flaw ul {
+  padding-bottom: 0.375rem;
+  list-style: none;
+}
+
+.flaw li {
+  padding-left: 1.75rem;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 2.25rem;
+}
+
+.change {
+  font: 1.0625rem/1.6 var(--bangla);
+}
+
+.change.in-words {
+  font: inherit;
+}
+
+.times {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---- help ---- */
 
 .keys {
@@ -922,6 +1145,10 @@ a {
     width: 2.75rem;
   }
 
+  .menu [role="menuitem"] {
+    padding-block: 0.6875rem;
+  }
+
   .drafts .icon-button {
     opacity: 1;
   }
@@ -946,9 +1173,43 @@ a {
     width: 2.5rem;
   }
 
+  /* The tools need the room. On a phone Share does what Download does, and that is still in the menu. */
   .brand,
-  .bar .install {
+  .bar :is(.install, #download) {
     display: none;
+  }
+
+  .menu .narrow-only {
+    display: block;
+  }
+
+  .menu-place .text-button {
+    width: 2.5rem;
+  }
+
+  /* From the edge of the window, as there is no room to the left of the button. */
+  .menu-place {
+    position: static;
+  }
+
+  .tools {
+    position: relative;
+  }
+
+  .compare li {
+    grid-template-columns: 1fr;
+  }
+
+  .tool :is(.dialog-body, .dialog-foot) {
+    padding-inline: 1rem;
+  }
+
+  .tool .dialog-head {
+    padding-left: 1rem;
+  }
+
+  .flaw li {
+    padding-left: 0.5rem;
   }
 
   .segments span {

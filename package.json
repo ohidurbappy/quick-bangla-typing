@@ -1,8 +1,9 @@
 {
   "name": "bangla-keyboard",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Phonetic Bangla input: transliteration, context-aware suggestions, and typing in any text field",
   "license": "MIT",
+  "author": "Cubicbits",
   "repository": "github:ohidurbappy/bangla-keyboard",
   "homepage": "https://ohidurbappy.github.io/bangla-keyboard/",
   "type": "module",

@@ -4,6 +4,7 @@ description = "C interface to bangla-core, for use from other programming langua
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
 repository.workspace = true
 
 [lib]

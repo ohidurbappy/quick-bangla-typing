@@ -125,11 +125,11 @@ fn version_info(version: [u16; 4], dotted: &str) -> Vec<u8> {
     fixed.u32s([0x3F, 0, 0x4_0004, 1, 0, 0, 0]);
 
     let strings = [
-        ("CompanyName", env::var("CARGO_PKG_REPOSITORY").unwrap()),
+        ("CompanyName", env::var("CARGO_PKG_AUTHORS").unwrap()),
         ("FileDescription", "Bangla Keyboard".into()),
         ("FileVersion", dotted.into()),
         ("InternalName", "BanglaKeyboard".into()),
-        ("LegalCopyright", format!("{} license", env::var("CARGO_PKG_LICENSE").unwrap())),
+        ("LegalCopyright", format!("\u{A9} {}", env::var("CARGO_PKG_AUTHORS").unwrap())),
         ("OriginalFilename", "BanglaKeyboard.exe".into()),
         ("ProductName", "Bangla Keyboard".into()),
         ("ProductVersion", dotted.into()),

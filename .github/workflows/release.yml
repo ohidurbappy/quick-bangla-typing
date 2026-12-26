@@ -22,10 +22,15 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check that the tag is the version in Cargo.toml
+      - name: Read the version in Cargo.toml
+        id: version
+        run: echo "number=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Check that the tag is that version
         if: github.ref_type == 'tag'
+        env:
+          version: ${{ steps.version.outputs.number }}
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::The tag is $GITHUB_REF_NAME but Cargo.toml says $version"
             exit 1
@@ -46,7 +51,21 @@ jobs:
           mkdir release
           cp target/release/BanglaKeyboard.exe release/
           git archive --format=zip --output=release/bangla-keyboard-web.zip HEAD \
-            index.html manifest.json sw.js web model assets LICENSE
+            index.html privacy.html manifest.json sw.js web model assets LICENSE
+
+      # Not part of the release: nobody can install it before the Store signs it.
+      # The Store has no pre-releases.
+      - name: Package for the Microsoft Store
+        if: ${{ !contains(steps.version.outputs.number, '-') }}
+        shell: pwsh
+        run: ./packaging/windows/build.ps1 -Exe target/release/BanglaKeyboard.exe
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !contains(steps.version.outputs.number, '-') }}
+        with:
+          name: store-package
+          path: dist/*.msix
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

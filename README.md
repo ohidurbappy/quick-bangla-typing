@@ -7,11 +7,12 @@ Write Bangla the way you would text it: type `ami tomake bhalobashi`, get আম
 ![The web app](docs/screenshot.png)
 
 - **Suggestions that read the sentence.** Candidates are ranked by how people really spell Bangla in
-  roman letters *and* by the words before the caret. After a number, `ta` is টা; elsewhere it is তা.
+  roman letters *and* by the words before the caret. `ta` is টা in `5 ta`, and তা in `ami ta`.
 - **Casual spelling is fine.** `valo`, `bhalo` and `vlo` all find ভালো; `office` finds অফিস. For exact control
   there is a fixed scheme too, and its result is always in the list (`T` = ট, `N` = ণ, `^` = ঁ …).
 - **It learns** the words you pick, on your device only.
-- **Private.** No server, no analytics, no network use beyond loading the app itself.
+- **Private.** No server, no analytics, no network use beyond loading the app itself. See the
+  [privacy policy](https://ohidurbappy.github.io/bangla-keyboard/privacy.html).
 
 ## Typing
 
@@ -28,11 +29,27 @@ Write Bangla the way you would text it: type `ami tomake bhalobashi`, get আম
 
 `.` types `।`, digits become Bangla digits, and `$` becomes `৳`.
 
+## Tools for finished text
+
+Under *Tools* in the web app. They work offline too, and nothing leaves the device.
+
+| | |
+|---|---|
+| **Banglish to Bangla** | a whole text at once, shown for comparison before it replaces anything. Web addresses, mail addresses, @names and abbreviations in capitals stay as they are; other English words do not, so select around them |
+| **Fix Bangla text** | repairs wrong characters, not spelling: ড় ঢ় য় stored in two pieces, ত্ for ৎ, দু:খ for দুঃখ, invisible characters. You see every change first |
+| **Bijoy ↔ Unicode** | for SutonnyMJ and other fonts whose names end in MJ, of both the older and the newer kind. Text pasted from Word keeps its English, which plain text cannot |
+| **Numbers** | 1234567.50 as ১২,৩৪,৫৬৭.৫০ and as বারো লক্ষ … টাকা পঞ্চাশ পয়সা মাত্র |
+| **Date** | the Bangla date of today or another day since 14 April 2019, by the calendar of Bangladesh |
+
 ## Windows
 
 `BanglaKeyboard.exe`, from the [releases](https://github.com/ohidurbappy/bangla-keyboard/releases), brings the same
 engine to every program. It is one portable file that lives in the
-notification area: no installation, no administrator rights. Settings and learned words are in
+notification area: no installation, no administrator rights. The letters show where you type until the word you choose
+takes their place. Nothing ordinary can be drawn over the Start menu and Search, so there the suggestions are right above
+the menu, or beside it. *Tools…* in its menu opens a window with the five tools
+above, and *Convert clipboard* does the conversions without one: copy, choose, paste. Both take plain text, so English
+in a Bijoy text from Word is kept apart only by the web app. Settings and learned words are in
 `%APPDATA%\BanglaKeyboard`. Windows does not let it type into programs that run as administrator.
 
 ## In your own program
@@ -69,6 +86,9 @@ repository as it is, and the service worker refuses files that do not match thei
 To release, set `version` in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, commit, and push a tag with
 the same version: `git tag v1.2.0 && git push origin v1.2.0`. GitHub Actions tests, builds and publishes it. The version in `package.json` should follow.
 
+For the Microsoft Store there is a package of its own, `packaging/windows/build.ps1`. How to publish it, with everything
+Partner Center asks for, is in [`packaging/store`](packaging/store/README.md).
+
 | Path | |
 |---|---|
 | `crates/bangla-core` | the engine: plain Rust, no dependencies, no unsafe code |
@@ -76,7 +96,10 @@ the same version: `git tag v1.2.0 && git push origin v1.2.0`. GitHub Actions tes
 | `crates/bangla-wasm` | its WebAssembly interface |
 | `crates/bangla-windows` | the Windows program |
 | `index.html`, `sw.js`, `web/` | the web app: plain JavaScript modules, no libraries |
+| `web/tools.html` | the page for Bijoy, numbers and dates |
 | `web/bangla.js`, `web/attach.js` | the parts of it that other sites can use |
+| `privacy.html` | the privacy policy |
+| `packaging/` | the package, the text and the pictures for the Microsoft Store |
 | `examples/` | the engine used from other languages; all but the web page run before every release |
 | `model/bangla.model` | lexicon and statistics, built by [`tools/modelgen`](tools/modelgen/README.md) |
 

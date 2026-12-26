@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title data-t="toolsTitle">Bangla tools</title>
+<meta name="description" content="Bijoy to Unicode and back, numbers and taka in Bangla words, and the Bangla date. Works offline, keeps everything on your device.">
+<meta name="author" content="Cubicbits">
+<meta name="theme-color" content="#fbfaf7">
+<link rel="manifest" href="../manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/icons/icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="../assets/icons/app-192.png">
+<link rel="icon" type="image/svg+xml" href="../assets/icons/icon-small.svg">
+<link rel="apple-touch-icon" href="../assets/icons/app-apple-180.png">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="tools.css">
+<script src="theme.js"></script>
+<script src="recover.js"></script>
+<script type="module" src="tools.js"></script>
+</head>
+<body>
+
+<svg hidden aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H6M11 7l-5 5 5 5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5.5 15H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5h8.5A1.5 1.5 0 0 1 15 5v.5"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7.5 19V5M4 8.5L7.5 5 11 8.5M16.5 5v14M13 15.5l3.5 3.5 3.5-3.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+</svg>
+
+<header class="page-bar">
+  <a class="text-button quiet back" href="../" data-label="backToEditor"><svg><use href="#i-back"/></svg><span data-t="editor">Editor</span></a>
+  <h1 class="brand" data-t="toolsTitle">Bangla tools</h1>
+</header>
+
+<main class="page">
+  <nav class="sections" data-label="tools">
+    <a href="#bijoy" data-t="bijoy">Bijoy</a>
+    <a href="#numbers" data-t="numbers">Numbers</a>
+    <a href="#date" data-t="dates">Date</a>
+  </nav>
+  <p class="problem" id="load-problem" role="alert" hidden><span data-t="toolFailedToLoad">The page did not load completely. Check the connection.</span> <button class="text-button" id="load-again" data-t="retry">Try again</button></p>
+
+  <section id="section-bijoy" data-label="bijoy" hidden>
+    <p class="intro" data-t="bijoyIntro"></p>
+    <div class="controls">
+      <span class="segments" role="radiogroup" data-label="direction">
+        <label><input type="radio" name="direction" id="to-unicode" checked><span data-t="toUnicode"></span></label>
+        <label><input type="radio" name="direction" id="to-bijoy"><span data-t="toBijoy"></span></label>
+      </span>
+    </div>
+    <div class="fonts" id="fonts" hidden>
+      <span class="segments" role="radiogroup" data-label="fonts" aria-describedby="fonts-note">
+        <label><input type="radio" name="fonts" checked><span data-t="newer"></span></label>
+        <label><input type="radio" name="fonts" id="fonts-older"><span data-t="older"></span></label>
+      </span>
+      <p class="note" id="fonts-note" data-t="fontsNote"></p>
+    </div>
+    <div class="two">
+      <div class="box">
+        <div class="box-head">
+          <label for="bijoy-input" id="input-name"></label>
+          <button class="text-button" id="bijoy-clear" data-t="clearText"></button>
+        </div>
+        <textarea id="bijoy-input" lang="bn" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-gramm="false" data-ms-editor="false"></textarea>
+        <div id="plain-note">
+          <p class="note" data-t="plainNote"></p>
+          <button class="text-button small" id="keep-selected" data-t="keepSelected"></button>
+        </div>
+      </div>
+      <div class="box">
+        <div class="box-head">
+          <label for="bijoy-output" data-t="result"></label>
+          <button class="icon-button" id="swap" data-label="swap"><svg><use href="#i-swap"/></svg></button>
+          <button class="text-button primary" id="bijoy-copy" data-label="copyResult"><svg><use href="#i-copy"/></svg><span data-t="copy"></span></button>
+        </div>
+        <textarea id="bijoy-output" lang="bn" dir="ltr" readonly spellcheck="false"></textarea>
+        <div class="notes" role="status">
+          <p id="note-kind" hidden><span></span> <button class="text-button small" hidden></button></p>
+          <p id="note-kept" hidden><span></span> <button class="text-button small" hidden></button></p>
+          <p id="note-unknown" class="problem" hidden><span></span></p>
+        </div>
+        <p class="note" id="bijoy-result-note" data-t="bijoyResultNote" hidden></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="section-numbers" data-label="numbers" hidden>
+    <div class="field">
+      <label for="number" data-t="number"></label>
+      <input id="number" lang="bn" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="number-hint number-problem">
+      <p class="note" id="number-hint" data-t="numberHint"></p>
+      <p class="problem" id="number-problem" role="status" data-t="notNumber" hidden></p>
+    </div>
+    <div class="controls">
+      <span id="lakh-name" data-t="lakhSpelling"></span>
+      <span class="segments" role="radiogroup" aria-labelledby="lakh-name" lang="bn">
+        <label><input type="radio" name="lakh" checked><span>লক্ষ</span></label>
+        <label><input type="radio" name="lakh" id="lakh"><span>লাখ</span></label>
+      </span>
+    </div>
+    <dl class="results" id="number-results"></dl>
+    <p class="note" data-t="chequeNote"></p>
+
+    <h2 id="digits-name" data-t="digitsTitle"></h2>
+    <textarea id="digits" lang="bn" dir="ltr" aria-labelledby="digits-name" data-placeholder="digitsPlaceholder" autocomplete="off" spellcheck="false" data-gramm="false" data-ms-editor="false"></textarea>
+    <div class="controls">
+      <button class="text-button outlined" id="digits-bangla" data-t="digitsBangla"></button>
+      <button class="text-button outlined" id="digits-english" data-t="digitsEnglish"></button>
+      <button class="text-button" id="digits-copy" data-label="copyAll"><svg><use href="#i-copy"/></svg><span data-t="copy"></span></button>
+    </div>
+  </section>
+
+  <section id="section-date" data-label="dates" hidden>
+    <div class="field">
+      <label for="date" data-t="dates"></label>
+      <div class="controls">
+        <input id="date" type="date" min="1000-01-01" max="9999-12-31">
+        <button class="text-button" id="date-today" data-t="today"></button>
+      </div>
+      <p class="problem" id="date-problem" role="status" data-t="noDate" hidden></p>
+    </div>
+    <dl class="results" id="date-results"></dl>
+    <p class="note" id="date-early" role="status" data-t="earlierNote" hidden></p>
+    <p class="note" data-t="calendarNote"></p>
+  </section>
+  <p class="note about" data-t="helpPrivacy"></p>
+</main>
+
+<template id="result">
+  <div>
+    <dt></dt>
+    <dd lang="bn"></dd>
+    <button class="icon-button" data-label="copy"><svg><use href="#i-copy"/></svg></button>
+  </div>
+</template>
+
+<div class="toasts" id="toasts" role="status"></div>
+
+</body>
+</html>

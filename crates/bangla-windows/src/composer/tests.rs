@@ -9,13 +9,24 @@ struct Desk {
     /// Keys the app believes are down.
     down: Vec<u16>,
     ctrl: bool,
+    /// Complete what is typed, and select the rest, like an address bar.
+    completes: bool,
+    completion: &'static str,
 }
 
 const SPACE: u16 = 0x20;
 
 fn desk() -> Desk {
     let engine = Engine::new(crate::MODEL).unwrap();
-    Desk { composer: Composer::new(true, true), engine, text: String::new(), down: vec![], ctrl: false }
+    Desk {
+        composer: Composer::new(true, true),
+        engine,
+        text: String::new(),
+        down: vec![],
+        ctrl: false,
+        completes: false,
+        completion: "",
+    }
 }
 
 fn code(key: Key) -> u16 {
@@ -35,8 +46,17 @@ fn code(key: Key) -> u16 {
 }
 
 impl Desk {
+    fn write(&mut self, text: &str) {
+        self.text += text;
+        let word = self.text.rsplit(' ').next().unwrap();
+        let known = self.completes && !word.is_empty();
+        self.completion = if known { "amity.example".strip_prefix(word).unwrap_or("") } else { "" };
+    }
+
     fn app_key(&mut self, key: Key) {
         match key {
+            Key::Backspace if !self.completion.is_empty() => self.completion = "",
+            Key::Neutral => {}
             _ if self.ctrl => self.text += "[ctrl]",
             Key::Char(c) | Key::Injected(c) => self.text.push(c),
             Key::Space => self.text.push(' '),
@@ -53,7 +73,7 @@ impl Desk {
     fn apply(&mut self, reaction: &Reaction, key: Key) {
         for out in &reaction.send {
             match out {
-                Out::Text(t) => self.text += t,
+                Out::Text(t) => self.write(t),
                 Out::Backspace => self.app_key(Key::Backspace),
                 Out::Key => self.app_key(key),
             }
@@ -140,10 +160,17 @@ fn a_sentence() {
 }
 
 #[test]
-fn nothing_reaches_the_app_until_the_word_ends() {
+fn letters_show_until_the_word_replaces_them() {
+    let mut d = desk();
+    d.type_keys("ok, a");
+    assert_eq!(d.press(Key::Char('m')).send, [Out::Text("m".into())]);
+    d.type_keys("i");
+    assert_eq!(d.text, format!("{} ami", typed("ok,")));
+    d.press(Key::Tab);
+    assert_eq!(d.text, format!("{} আমি", typed("ok,")));
+
     let mut d = desk();
     d.type_keys("ami");
-    assert_eq!(d.text, "");
     let View::Word { roman, items, selected } = d.composer.view(&d.engine) else { panic!() };
     assert_eq!((roman.as_str(), items[0].text.as_str(), selected), ("ami", "আমি", 0));
     assert!(!items[0].completion);
@@ -154,7 +181,8 @@ fn enter_ends_the_word_and_is_still_an_enter() {
     let mut d = desk();
     d.type_keys("ami");
     let r = d.press(Key::Enter);
-    assert_eq!(r.send, [Out::Text("আমি".into()), Out::Key]);
+    assert!(r.swallow);
+    assert_eq!(r.send[r.send.len() - 2..], [Out::Text("আমি".into()), Out::Key]);
     assert_eq!(d.text, "আমি\n");
 }
 
@@ -167,7 +195,7 @@ fn punctuation_and_digits() {
     assert_eq!(typed("ami... tumi."), "আমি... তুমি।");
     let mut d = desk();
     d.type_keys("ami");
-    assert_eq!(d.press(Key::Char(',')).send, [Out::Text("আমি".into()), Out::Key]);
+    assert_eq!(d.press(Key::Char(',')).send, [replace("ami", "আমি"), vec![Out::Key]].concat());
     // 8, 9 and 0 pick nothing, so they are digits.
     assert_eq!(typed("ami9"), "আমি৯");
 }
@@ -221,7 +249,7 @@ fn escape_leaves_english() {
     let mut d = desk();
     let r = d.type_keys("office").press(Key::Escape);
     assert_eq!(d.text, "office");
-    assert!(!r.learned);
+    assert!(r.swallow && r.send.is_empty() && !r.learned);
     assert_eq!(d.engine.export_user(), "");
 }
 
@@ -232,6 +260,42 @@ fn backspace_edits_the_word_first() {
     let mut d = desk();
     d.type_keys("a<");
     assert_eq!(d.composer.view(&d.engine), View::Hidden);
+}
+
+#[test]
+fn only_what_differs_is_replaced() {
+    let text = |t: &str| Out::Text(t.into());
+    let back = Out::Backspace;
+    assert_eq!(replace("ab", "আ"), [text("q"), back.clone(), back.clone(), back.clone(), text("আ")]);
+    assert_eq!(replace("ab", "a"), [text("q"), back.clone(), back.clone()]);
+    assert_eq!(replace("a^", "a^b"), [text("b")]);
+    assert_eq!(replace("ab", "ab"), []);
+}
+
+#[test]
+fn completions_of_the_app_do_not_get_in_the_way() {
+    let mut d = desk();
+    d.completes = true;
+    d.type_keys("am");
+    assert_eq!((d.text.as_str(), d.completion), ("am", "ity.example"));
+    d.type_keys(" ");
+    assert_eq!(d.text, typed("am "));
+    // Backspace takes a letter, not just the completion.
+    d.type_keys("ami<");
+    assert_eq!(d.text, format!("{}am", typed("am ")));
+    assert_eq!(d.composer.roman, "am");
+}
+
+#[test]
+fn a_word_follows_the_letters_to_another_field() {
+    let mut d = desk();
+    d.type_keys("am");
+    let (version, epoch) = (d.composer.version(), d.composer.epoch());
+    d.composer.follow();
+    // The popup moves, and the field is checked for a password.
+    assert!(d.composer.version() != version && d.composer.epoch() != epoch);
+    d.type_keys("i ");
+    assert_eq!(d.text, "আমি ");
 }
 
 #[test]
@@ -372,16 +436,17 @@ fn clicking_a_candidate() {
 }
 
 #[test]
-fn moving_away_drops_the_word_and_the_context() {
+fn moving_away_leaves_the_letters_and_drops_the_context() {
     let mut d = desk();
     d.type_keys("ami tomak");
     assert!(d.composer.has_context());
     d.composer.reset();
     assert!(!d.composer.has_context());
     assert_eq!(d.composer.view(&d.engine), View::Hidden);
-    assert_eq!(d.text, "আমি ");
+    assert_eq!(d.text, "আমি tomak");
+    // Nothing is deleted at the new place.
     d.type_keys(" ");
-    assert_eq!(d.text, "আমি  ");
+    assert_eq!(d.text, "আমি tomak ");
 }
 
 #[test]
@@ -409,8 +474,7 @@ fn password_fields_get_plain_letters() {
     let mut d = desk();
     // The field is recognised only after the first letters.
     d.type_keys("Se");
-    let r = d.composer.protect();
-    d.apply(&r, Key::Neutral);
+    d.composer.protect();
     d.type_keys("cret 1.<$");
     assert_eq!(d.text, "Secret 1$");
     assert_eq!(d.composer.view(&d.engine), View::Hidden);
@@ -457,8 +521,9 @@ fn a_cat_on_the_keyboard() {
     }
     d.up(Key::Char('g'));
     assert_eq!(d.composer.roman.len(), MAX_ROMAN);
+    assert_eq!(d.text.len(), MAX_ROMAN);
     d.type_keys(" ");
-    assert!(d.text.ends_with(' '));
+    assert!(d.text.ends_with(' ') && !d.text.contains(['g', 'q']));
 }
 
 /// Whatever is pressed in whatever order, the app sees matched presses and
@@ -506,12 +571,14 @@ fn random_keys() {
         }
         match random(200) {
             0 => d.composer.reset(),
-            1 => drop(d.composer.protect()),
+            1 => d.composer.protect(),
             _ => {}
         }
         if step % 7 == 0 {
             d.composer.view(&d.engine);
         }
-        d.text.clear();
+        // The letters of the word are in the text, whatever happened.
+        assert!(d.text.ends_with(&d.composer.roman), "{:?} in {:?}", d.composer.roman, d.text);
+        d.text = d.composer.roman.clone();
     }
 }

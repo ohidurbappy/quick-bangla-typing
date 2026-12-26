@@ -2,6 +2,7 @@
 //! user's profile, and the entry that starts the program with Windows.
 
 use crate::keys::Shortcut;
+use crate::package;
 use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -55,6 +56,7 @@ impl Settings {
     }
 }
 
+#[derive(Clone)]
 pub struct Store {
     folder: PathBuf,
 }
@@ -62,10 +64,28 @@ pub struct Store {
 impl Store {
     pub fn open() -> Store {
         let folder = match std::env::var_os("BANGLA_KEYBOARD_DATA") {
-            Some(folder) if !folder.is_empty() => folder.into(),
+            Some(folder) if !folder.is_empty() => return Store { folder: folder.into() },
             _ => PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("BanglaKeyboard"),
         };
-        Store { folder }
+        match package::data_folder() {
+            Some(own) => {
+                let store = Store { folder: own };
+                store.take_over(&Store { folder });
+                store
+            }
+            None => Store { folder },
+        }
+    }
+
+    /// Go on with what a downloaded copy of the program has saved, the first time.
+    fn take_over(&self, other: &Store) {
+        if self.read(SETTINGS).is_none() && self.read(LEARNED).is_none() {
+            for name in [LEARNED, SETTINGS] {
+                if let Some(text) = other.read(name) {
+                    let _ = self.write(name, &text);
+                }
+            }
+        }
     }
 
     /// `None` on the first run.
@@ -183,6 +203,23 @@ mod tests {
         fs::write(s.folder.join(LEARNED), [0xFF, 0xFE, 0, b'\n']).unwrap();
         assert!(!s.learned().is_empty());
         fs::remove_dir_all(&s.folder).unwrap();
+    }
+
+    #[test]
+    fn a_new_installation_takes_over_once() {
+        let (old, new) = (store("downloaded"), store("installed"));
+        new.take_over(&old);
+        assert_eq!(new.settings(), None);
+        old.save_learned("words").unwrap();
+        old.save_settings(Settings { learning: false, ..Default::default() }).unwrap();
+        new.take_over(&old);
+        assert_eq!((new.learned().as_str(), new.settings().unwrap().learning), ("words", false));
+        old.save_learned("other words").unwrap();
+        new.take_over(&old);
+        assert_eq!(new.learned(), "words");
+        for store in [old, new] {
+            fs::remove_dir_all(&store.folder).unwrap();
+        }
     }
 
     /// In a private registry file, not the user's registry.
